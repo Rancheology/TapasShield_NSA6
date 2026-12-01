@@ -1,3 +1,5 @@
+> **Note:** Most of my LLM/RAG and CV production code lives in private/internship repositories; happy to walk through architectures or share demo videos on request.
+
 # TapasShield (NSA 6.0)
 ### Industrial IIoT Boiler Telemetry, Anti-Falsification Ledger & Predictive Maintenance Platform
 **Competition:** National Startup Awards 6.0 (NSA 6.0) &bull; Student Innovator (Sub-Category IV: 18+ Years)  
