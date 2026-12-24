@@ -1,0 +1,156 @@
+"""Runs the firmware in Espressif QEMU and relays its HTTP posts to a local TapasShield server."""
+import os, subprocess, sys, threading, time, re, json, signal
+from pathlib import Path
+import httpx
+
+SIM = Path(__file__).resolve().parent
+REPO = SIM.parent.parent
+ROOT = SIM / "build"          # scratch: flash image, database, logs
+QEMU = os.environ.get("QEMU", "qemu-system-xtensa")
+URL = "http://127.0.0.1:8321"
+BOILER = "SIM-BOILER-01"
+ENV = dict(os.environ, TAPASSHIELD_DB=str(ROOT / "simdata.db"))
+PY = sys.executable
+ROOT.mkdir(exist_ok=True)
+results, log = [], open(ROOT / "run.log", "w")
+
+class Device:
+    def __init__(self):
+        self.p = subprocess.Popen([QEMU, "-nographic", "-M", "esp32s3",
+            "-drive", f"file={ROOT}/flash.bin,if=mtd,format=raw"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT)
+        self.lines, self.posts, self.lock = [], [], threading.Lock()
+        threading.Thread(target=self._read, daemon=True).start()
+    def send(self, s):
+        with self.lock:
+            try: self.p.stdin.write((s + "\n").encode()); self.p.stdin.flush()
+            except BrokenPipeError: pass
+    def _read(self):
+        for raw in self.p.stdout:
+            line = raw.decode(errors="replace").strip()
+            log.write(f"{time.time():.1f} {line}\n"); log.flush()
+            self.lines.append(line)
+            if line.startswith("@POST "):
+                _, sig, body = line.split(" ", 2)
+                try:
+                    r = httpx.post(URL + "/api/device/ingest", content=body, headers={"X-Signature": sig}, timeout=2)
+                    code = r.status_code
+                except httpx.HTTPError:
+                    code = -1
+                self.posts.append((code, json.loads(body)["seq"]))
+                self.send(f"@CODE {code}")
+    def power_off(self):
+        self.p.kill(); self.p.wait()
+    def pubkey(self):
+        wait(lambda: any("END PUBLIC KEY" in l for l in self.lines), 30)
+        a = next(i for i, l in enumerate(self.lines) if "BEGIN PUBLIC KEY" in l)
+        b = next(i for i, l in enumerate(self.lines) if "END PUBLIC KEY" in l)
+        return "\n".join(self.lines[a:b + 1]) + "\n"
+
+def wait(cond, timeout=20):
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            if cond(): return True
+        except Exception: pass
+        time.sleep(0.3)
+    return False
+
+def get(what): return httpx.get(f"{URL}/api/device/{BOILER}/{what}", params={"limit": 500} if what == "records" else None, timeout=5).json()
+def latest(): return get("latest")["latest"]
+def codes(): return {(a["code"], a["channel"]) for a in latest()["alarms"]}
+def check(name, ok, detail=""):
+    results.append((name, bool(ok))); print(("PASS " if ok else "FAIL ") + name + (f"  [{detail}]" if detail else ""), flush=True)
+
+def server():
+    s = subprocess.Popen([PY, "-m", "uvicorn", "backend.main:app", "--port", "8321", "--log-level", "warning"],
+                         cwd=REPO, env=ENV, stdout=open(ROOT / "server.log", "a"), stderr=subprocess.STDOUT)
+    assert wait(lambda: httpx.get(URL + "/api/device").status_code == 200, 30), "server did not start"
+    return s
+
+MA = lambda v, lo, hi: round(4 + (v - lo) / (hi - lo) * 16, 3)
+
+def main():
+    (ROOT / "simdata.db").unlink(missing_ok=True)
+    (ROOT / "flash.bin").write_bytes((ROOT / "out/fw.ino.merged.bin").read_bytes())
+    srv = server()
+    d = Device()
+    try:
+        pem = d.pubkey()
+        time.sleep(5)
+        check("unregistered device is refused (403)", any(c == 403 for c, _ in d.posts), f"codes {sorted({c for c,_ in d.posts})}")
+        (ROOT / "device.pem").write_text(pem)
+        subprocess.run([PY, "-m", "backend.device", "register", BOILER, str(ROOT / "device.pem")], cwd=REPO, env=ENV, check=True)
+        d.send(f"@TIME {int(time.time())}")
+        ok = wait(lambda: latest()["seq"] >= 3, 45)
+        v = latest(); vals = {k: c["value"] for k, c in v["channels"].items()}
+        check("queued records upload after registration, signatures accepted", ok and get("summary")["audit"]["intact"], f"latest seq {v['seq']}")
+        check("healthy readings show the expected values with no alarms", not v["alarms"] and abs(vals["PT_101"] - 12) < .05 and abs(vals["LT_101"] - 65) < .1, f"{vals}")
+
+        def fault(name, cmds, expect, undo):
+            t = time.time()
+            for c in cmds: d.send(c)
+            ok = wait(lambda: expect <= codes(), 15)
+            check(name, ok, f"{sorted(codes(), key=str)}; on server after {time.time()-t:.1f}s")
+            snap = latest()
+            for c in undo: d.send(c)
+            wait(lambda: not latest()["alarms"], 15)
+            return snap
+
+        s = fault("cut pressure wire shows open loop, no value", ["@MA 0 0"], {("OPEN_LOOP", "PT_101")}, ["@MA 0 11.68"])
+        check("cut wire is not replaced by a number", s["channels"]["PT_101"]["value"] is None)
+        s = fault("missing second ADC shows no data", ["@CHIP 1 0"], {("NO_DATA", "AT_101"), ("NO_DATA", "LT_101"), ("NO_DATA", "AT_102")}, ["@CHIP 1 1"])
+        check("first ADC keeps reading while second is missing", s["channels"]["PT_101"]["value"] is not None)
+        fault("missing first ADC shows no data", ["@CHIP 0 0"], {("NO_DATA", "PT_101"), ("NO_DATA", "TT_101")}, ["@CHIP 0 1"])
+        fault("overpressure (16.8 bar) raises the alarm", [f"@MA 0 {MA(16.8,0,25)}", f"@MA 1 {MA(207,0,350)}"], {("OVERPRESSURE", "PT_101")}, ["@MA 0 11.68", "@MA 1 12.777"])
+        fault("low water (18%) raises the alarm", [f"@MA 5 {MA(18,0,100)}"], {("LOW_WATER", "LT_101")}, ["@MA 5 14.4"])
+        fault("over-range current (22 mA) is flagged", ["@MA 3 22"], {("OVER_RANGE", "FT_101")}, ["@MA 3 15.2"])
+        fault("enclosure tamper is flagged", ["@TAMPER 1"], {("ENCLOSURE_TAMPER", None)}, ["@TAMPER 0"])
+        summ = get("summary")
+        check("past breaches stay in the summary after readings return to normal",
+              summ["status"] == "NEEDS_INSPECTION" and {"OVERPRESSURE", "LOW_WATER", "OPEN_LOOP"} <= {e["code"] for e in summ["exceptions"]}, summ["status"])
+
+        def catch_up(start, timeout=60):
+            made = lambda: max(json.loads(l)["seq"] for l in d.lines if l.startswith('{"boiler_id"'))
+            return wait(lambda: latest()["seq"] >= made() and latest()["seq"] > start, timeout)
+
+        before = latest()["seq"]
+        d.send("@NET 0"); time.sleep(5); d.send("@MA 0 0"); time.sleep(20); d.send("@MA 0 11.68"); time.sleep(20)
+        stuck = latest()["seq"]
+        d.send("@NET 1")
+        ok = catch_up(stuck)
+        a = get("summary")["audit"]
+        check("Wi-Fi outage: nothing sent while down, everything arrives afterwards, no gaps", stuck <= before + 1 and ok and a["intact"] and latest()["seq"] >= before + 5, f"{before} -> {stuck} during outage -> {latest()['seq']}; gaps {a['gaps']}")
+
+        before = latest()["seq"]
+        srv.terminate(); srv.wait(); time.sleep(35); srv = server()
+        ok = catch_up(before)
+        a = get("summary")["audit"]
+        check("server outage: backlog arrives after restart, no gaps", ok and a["intact"], f"{before} -> {latest()['seq']}; gaps {a['gaps']}")
+
+        before = latest()["seq"]
+        d.power_off(); d = Device()
+        same = d.pubkey() == pem
+        check("power cut and reboot keeps the same key", same)
+        d.send(f"@TIME {int(time.time())}")
+        ok = wait(lambda: latest()["seq"] >= before + 2, 40)
+        a = get("summary")["audit"]
+        check("sequence number and hash chain continue after reboot", ok and a["intact"], f"{before} -> {latest()['seq']}; gaps {a['gaps']}")
+
+        before = latest()["seq"]
+        d.send("@NET 0"); time.sleep(32); d.power_off()
+        made = max(json.loads(l)["seq"] for l in d.lines if l.startswith('{"boiler_id"'))
+        d = Device(); d.pubkey(); d.send(f"@TIME {int(time.time())}")
+        ok = wait(lambda: latest()["seq"] >= made + 1, 60)
+        a = get("summary")["audit"]
+        seqs = [r["seq"] for r in get("records")["records"]]
+        check("records queued during an outage survive a power cut", ok and a["intact"] and set(range(before, made + 1)) <= set(seqs), f"queued up to {made}, server now {latest()['seq']}; gaps {a['gaps']}")
+        rec = sorted(get("records")["records"], key=lambda r: r["seq"])
+        zero = [r["seq"] for r in rec if r["ts"] == 0]
+        print(f"records {len(rec)}, records with no timestamp {zero}, post codes {sorted({c for c,_ in d.posts})}")
+        print(f"{sum(o for _, o in results)}/{len(results)} passed")
+    finally:
+        d.power_off(); srv.terminate()
+    return 0 if results and all(ok for _, ok in results) else 1
+
+sys.exit(main())
