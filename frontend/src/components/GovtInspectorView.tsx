@@ -512,7 +512,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
 
       {/* Monitoring summary modal */}
       {showCertModal && certificateData && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 !m-0 z-50 bg-black/85 backdrop-blur-md flex items-start justify-center p-4 overflow-y-auto">
           <div className="bg-gray-900 border-2 border-emerald-600/80 rounded-2xl max-w-3xl w-full p-8 shadow-[0_0_50px_rgba(16,185,129,0.25)] relative my-8">
             {/* Header: Ashoka Lion & Govt Identity */}
             <div className="text-center pb-5 border-b border-gray-700/80 relative">

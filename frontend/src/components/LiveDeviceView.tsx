@@ -10,6 +10,10 @@ const STATE_TEXT: Record<string, string> = {
 // The device's own time for a reading; 0 means it had not yet fetched the time.
 const measured = (ts: number) => (ts ? new Date(ts * 1000).toLocaleString() : 'time unknown');
 
+const fittedText = (missing: string[]) =>
+  `${7 - missing.length} of 7 sensors fitted` +
+  (missing.length ? `, missing ${missing.join(', ').replace(/_/g, '-')} (not checked)` : '');
+
 async function getJson(url: string) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${res.status}`);
@@ -125,14 +129,14 @@ export default function LiveDeviceView() {
         <div className="p-4 rounded-lg border border-gray-700 space-y-2">
           <div className={`font-bold ${summary.status === 'NO_EXCEPTIONS_RECORDED' ? 'text-emerald-400' : 'text-red-400'}`}>
             {summary.status.replace(/_/g, ' ')}
+            <span className={`ml-3 text-lg ${summary.audit.not_fitted.length ? 'text-amber-300' : 'text-gray-400'}`}>
+              {fittedText(summary.audit.not_fitted)}
+            </span>
           </div>
           {summary.silent_since && (
             <div role="alert" className="text-lg font-bold text-red-400">
               No data is arriving. Nothing received since {measured(Math.floor(summary.silent_since))}.
             </div>
-          )}
-          {summary.audit.not_fitted.length > 0 && (
-            <div>Registered as not fitted, so not checked: {summary.audit.not_fitted.join(', ').replace(/_/g, '-')}.</div>
           )}
           <div className="text-base">
             {summary.audit.records} stored records.{' '}
@@ -154,7 +158,8 @@ export default function LiveDeviceView() {
           <div className="text-base font-mono text-gray-400">
             Note these down to check later: record #{summary.audit.tip.seq}, hash{' '}
             <span title={summary.audit.tip.hash}>{summary.audit.tip.hash.slice(0, 16)}</span>,
-            device key {summary.audit.key_fingerprint}, rated {summary.audit.rated_bar} bar
+            device key {summary.audit.key_fingerprint}, rated {summary.audit.rated_bar} bar,{' '}
+            {fittedText(summary.audit.not_fitted)}
           </div>
           {summary.audit.altered.length > 0 && (
             <div className="text-lg font-bold text-red-400">
