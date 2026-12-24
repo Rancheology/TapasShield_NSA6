@@ -14,7 +14,7 @@ National Startup Awards 6.0, Student Innovator (18+).
 |------|-------|
 | Firmware (`firmware/`) | Reads two ADS1115 ADCs, signs with ECDSA P-256, keeps a sequence number and hash chain across reboots, buffers about 7 hours through outages, sends over Wi-Fi. **Compiles with `espressif32@8.0.0` (Arduino core 3.3.12). Not yet run on real hardware.** |
 | Server (`backend/device.py`) | Accepts records only from registered devices, verifies signatures, stores them in SQLite, flags gaps, reports alarms. Tested with a stand-in sender. |
-| Portal (`frontend/`) | **Live Device** tab shows stored device readings. A missing or open sensor shows as unavailable, never normal. The simulator pages are named and labelled as a simulator. |
+| Website (`frontend/`) | **Owner View** and **Inspector View**, fed by a registered device or by the labelled simulator. A missing or open sensor shows as unavailable, never normal. The hardware design has its own page, `/hardware.html`. |
 | Circuit board (`hardware/`) | Schematic and layout for seven inputs pass the KiCad rules checks. **Not yet built or bench tested.** Loop inputs are not isolated. See `hardware/README.md`. |
 
 Not built yet: hardware key storage in the ATECC608B (the key is in ESP32 flash), a tested enclosure, any field trial.
@@ -31,7 +31,7 @@ cd frontend && npm install && npm run build && cd ..
 uvicorn backend.main:app --port 8000
 ```
 
-Open http://localhost:8000. The Live Device tab is at http://localhost:8000/#live.
+Open http://localhost:8000. The bar at the top switches between the simulator and registered devices, and holds the simulator buttons. Direct links: `/#owner`, `/#inspector`, `/#live` (real device) and `/hardware.html`.
 
 ### Try it without hardware
 
@@ -48,7 +48,7 @@ These records are marked `test_sender` so they cannot pass as a real device.
 
 1. Copy `firmware/include/secrets.example.h` to `firmware/include/secrets.h` and fill in Wi-Fi, boiler id and server URL.
 2. `cd firmware`, then `pio run -t upload` and `pio device monitor` (on a DevKitC use the port marked **USB**, not UART). On first boot the unit makes its key and prints the public key.
-3. Save the public key to a file and register it on the server's computer: `python -m backend.device register BOILER-ID key.pem RATED_BAR FITTED`, where `RATED_BAR` is the boiler's rated pressure in bar gauge, the same number as in `secrets.h`. A device whose number differs raises `RATING_MISMATCH`. `FITTED` is the list of wired transmitters, the same number as in `secrets.h` (127, the default, is all seven; 63 is no O2 analyser; PT-101 is required). Unfitted inputs are shown as "not fitted" and not checked; a device whose list differs raises `FITTED_INPUTS_MISMATCH`. The list cannot be changed later, so fitting another transmitter means registering a new boiler id. To correct a wrong rating run `python -m backend.device rerate BOILER-ID RATED_BAR`: it applies to records received from then on, older ones keep the old judgment, and the tab shows the old value, the new value and the time. A database from before ratings existed gives every boiler 15 bar, so check each one.
+3. Save the public key to a file and register it on the server's computer: `python -m backend.device register BOILER-ID key.pem RATED_BAR FITTED`, where `RATED_BAR` is the boiler's rated pressure in bar gauge, the same number as in `secrets.h`. A device whose number differs raises `RATING_MISMATCH`. `FITTED` is the list of wired transmitters, the same number as in `secrets.h` (127, the default, is all seven; 63 is no O2 analyser; PT-101 is required). Unfitted inputs are shown as "not fitted" and not checked; a device whose list differs raises `FITTED_INPUTS_MISMATCH`. The list cannot be changed later, so fitting another transmitter means registering a new boiler id. To correct a wrong rating run `python -m backend.device rerate BOILER-ID RATED_BAR`: it applies to records received from then on, older ones keep the old judgment, and the Inspector View shows the old value, the new value and the time. A database from before ratings existed gives every boiler 15 bar, so check each one.
 4. Start the server so the device can reach it: `uvicorn backend.main:app --host 0.0.0.0 --port 8000`
 
 `--host 0.0.0.0` exposes the portal to your whole network, and reading data needs no login. Use it on a network you trust. Plain `http://` is for bench tests; use `https://` with the server's CA certificate otherwise.
@@ -66,15 +66,15 @@ I2C: SDA GPIO8, SCL GPIO9. Tamper switch GPIO5 to GND, closed while the lid is s
 
 ## What the record can and cannot show
 
-Shown in the Live Device tab: an edited record, a missing sequence number, newest records deleted from the database, and a stretch of device time with no readings (unit off, or its queue overflowed).
+Shown in the Owner and Inspector views: an edited record, a missing sequence number, newest records deleted from the database, and a stretch of device time with no readings (unit off, or its queue overflowed).
 
 **Not protected against:**
 
-- **Whoever runs the server** can rewrite the database, including the device's public key and the saved chain position. To detect this, the inspector must write down the record number, hash and device key fingerprint shown in the tab, and compare them later (and the rated pressure shown beside them, which decides what counts as overpressure). Nothing publishes them automatically.
+- **Whoever runs the server** can rewrite the database, including the device's public key and the saved chain position. To detect this, the inspector must write down the record number, hash and device key fingerprint shown in the Inspector View, and compare them later (and the rated pressure shown beside them, which decides what counts as overpressure). Nothing publishes them automatically.
 - **Whoever holds the board** can read the signing key from flash, or feed it false signals. The steam-temperature cross-check catches some faked pressure readings, not all.
 - **Outages** longer than the queue (about 7 hours, less with frequent alarms) drop the oldest records. This shows as a gap; what was in it is lost.
 - **Readings before the unit first gets network time** are marked "time unknown".
-- **The demo tabs**, including their certificate and reset button, are a simulator with no login. They say nothing about a real boiler, and a real device cannot be registered under the simulator's boiler id.
+- **The simulator** and its buttons have no login. Its records are kept in memory, apart from real devices, and say nothing about a real boiler.
 - Anyone on the network can read device data; there is no login.
 
 ## Checks
@@ -85,4 +85,3 @@ cd frontend && npm run build
 cd firmware && pio run
 ```
 
-The efficiency figure on the simulator pages comes from a model (`backend/predictive_engine.py`), not from a measured plant.

@@ -16,7 +16,7 @@ from backend.boiler_twin import BoilerDigitalTwin
 from backend.edge_node import EdgeNode
 from backend.inspector_ledger import InspectorLedger
 from backend.predictive_engine import PredictiveEngine
-from backend import device
+from backend import device, sim
 
 # Global Singletons
 twin = BoilerDigitalTwin(boiler_id="DEMO-BOILER-01")
@@ -87,8 +87,12 @@ def process_simulation_step() -> Dict[str, Any]:
 async def simulation_loop():
     """Continuous simulation loop running at 1 Hz normal clock."""
     global latest_snapshot, is_running
+    tick = 0
     while is_running:
         try:
+            tick += 1
+            if tick % 2 == 0:
+                sim.sim.step()
             snapshot = process_simulation_step()
             await broadcast_telemetry(snapshot)
         except Exception as e:
@@ -129,6 +133,7 @@ app.add_middleware(
 
 
 app.include_router(device.router)
+app.include_router(sim.router)
 
 
 @app.get("/api/status")
