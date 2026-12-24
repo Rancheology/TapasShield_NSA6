@@ -4,6 +4,7 @@ const STATE_TEXT: Record<string, string> = {
   open_loop: 'Loop open (under 3.6 mA)',
   over_range: 'Over range (above 21 mA)',
   no_data: 'No reading from converter',
+  not_fitted: 'Not fitted on this boiler',
 };
 
 // The device's own time for a reading; 0 means it had not yet fetched the time.
@@ -107,7 +108,7 @@ export default function LiveDeviceView() {
       {latest && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {Object.entries<any>(latest.channels).map(([key, c]) => (
-            <div key={key} className={`p-3 rounded-lg border ${c.state === 'ok' ? 'border-gray-700' : 'border-red-600 bg-red-950/40'}`}>
+            <div key={key} className={`p-3 rounded-lg border ${c.state === 'ok' || c.state === 'not_fitted' ? 'border-gray-700' : 'border-red-600 bg-red-950/40'}`}>
               <div className="text-xs text-gray-400">{key.replace('_', '-')} · {c.label}</div>
               <div className="text-xl font-bold">
                 {c.value === null ? 'Unavailable' : `${c.value} ${c.unit}`}
@@ -129,6 +130,9 @@ export default function LiveDeviceView() {
             <div role="alert" className="text-lg font-bold text-red-400">
               No data is arriving. Nothing received since {measured(Math.floor(summary.silent_since))}.
             </div>
+          )}
+          {summary.audit.not_fitted.length > 0 && (
+            <div>Registered as not fitted, so not checked: {summary.audit.not_fitted.join(', ').replace(/_/g, '-')}.</div>
           )}
           <div className="text-base">
             {summary.audit.records} stored records.{' '}
