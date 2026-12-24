@@ -17,7 +17,7 @@ from backend.device import CHANNELS, GENESIS, DeviceStore
 
 SIM_ID = "SIM-BOILER-01"
 RATED_BAR = 15.0
-MAX_RECORDS = 3600  # about 2 h at one record per 2 s; then the demo starts over so pages stay fast
+MAX_RECORDS = 900  # about 30 min at one record per 2 s; then the demo starts over so pages stay fast
 NORMAL = {"PT_101": 12.0, "TT_101": 192.0, "TT_102": 224.0, "FT_101": 3500.0,
           "AT_101": 2100.0, "LT_101": 65.0, "AT_102": 4.2}
 SCENARIOS = {

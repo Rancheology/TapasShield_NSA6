@@ -23,6 +23,15 @@ export default function Owner({ boiler }: { boiler: Boiler }) {
 
   return (
     <div className="stack">
+      {summary.audit.altered.length > 0 && (
+        <div className="banner" role="alert">
+          <strong>RECORD ALTERED AFTER SIGNING</strong>
+          <span>
+            Record {summary.audit.altered.map((a) => `#${a.seq}`).join(', ')} no longer matches the box&apos;s signature.
+            Someone changed the stored data. Tell your inspector.
+          </span>
+        </div>
+      )}
       <section className={`status status-${level}`} role="status">
         <span className="lamp" aria-hidden="true" />
         <div>
@@ -78,7 +87,7 @@ export default function Owner({ boiler }: { boiler: Boiler }) {
               </li>
             ))}
           </ul>
-          <p className="muted small">Your inspector sees this same history. It cannot be cleared from this website.</p>
+          <p className="muted small">Your inspector sees this same history. For a real boiler, this website has no way to clear it.</p>
         </section>
       </div>
     </div>
