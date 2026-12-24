@@ -77,7 +77,13 @@ def tampered(after=0):
     return sorted(r["seq"] for r in get("records")["records"]
                   if r["seq"] > after and any(a["code"] == "ENCLOSURE_TAMPER" for a in r["alarms"]))
 
+def red(d):
+    """True if the unit's own red lamp is on."""
+    states = [l.split()[2] for l in d.lines if l.startswith("@LED 7 ")]
+    return states[-1:] == ["1"]
+
 def main():
+    global BOILER
     (ROOT / "simdata.db").unlink(missing_ok=True)
     (ROOT / "flash.bin").write_bytes((ROOT / "out/fw.ino.merged.bin").read_bytes())
     srv = server()
@@ -154,6 +160,8 @@ def main():
         check("two restarts for reflashing: no false tamper", ok and not tampered(before), f"{tampered(before)}")
         check("correct rating restored: live alarm clears", ok, f"{sorted(codes(), key=str)}")
         summ = get("summary")
+        check("all seven fitted: no FITTED_INPUTS_MISMATCH on any record so far",
+              "FITTED_INPUTS_MISMATCH" not in {e["code"] for e in summ["exceptions"]} and not summ["audit"]["not_fitted"])
         check("the mismatch stays in the summary", "RATING_MISMATCH" in {e["code"] for e in summ["exceptions"]} and summ["status"] == "NEEDS_INSPECTION")
 
         d.send("@CHIP 0 0"); d.send("@CHIP 1 0")
@@ -177,6 +185,25 @@ def main():
         check("cut wire, 15.6 bar, tamper and missing ADC recorded offline all arrive late",
               ok and {("OPEN_LOOP", "PT_101"), ("OVERPRESSURE", "PT_101"), ("ENCLOSURE_TAMPER", None), ("NO_DATA", "LT_101")} <= late
               and get("summary")["audit"]["intact"], f"{sorted(late, key=str)}")
+
+        fault("all seven fitted: cut O2 wire raises OPEN_LOOP", ["@MA 6 0"], {("OPEN_LOOP", "AT_102")}, ["@MA 6 6.688"])
+
+        def swap(image, expect):
+            nonlocal d
+            d.power_off(); reflash(image); d = Device(); d.pubkey(); d.send(f"@TIME {int(time.time())}")
+            return wait(lambda: expect <= codes(), 40)
+
+        for image, what, pin, cut, chan, value in (("out-fit63", "O2 analyser", "AT_102", 6, "AT_102", 6.688),
+                                                   ("out-fit95", "water level", "LT_101", 5, "LT_101", 14.4)):
+            ok = swap(image, {("FITTED_INPUTS_MISMATCH", None)})
+            check(f"box says {what} not fitted, server says all seven: FITTED_INPUTS_MISMATCH", ok, f"{sorted(codes(), key=str)}")
+            d.send(f"@MA {cut} 0")
+            ok = wait(lambda: ("OPEN_LOOP", chan) in codes(), 25)
+            check(f"that box cannot excuse a cut {what} wire: server still raises OPEN_LOOP", ok, f"{sorted(codes(), key=str)}")
+            d.send(f"@MA {cut} {value}")
+        ok = swap("out", set()) and wait(lambda: not latest()["alarms"], 40)
+        check("matching list restored: live alarm clears, mismatch stays in summary",
+              ok and "FITTED_INPUTS_MISMATCH" in {e["code"] for e in get("summary")["exceptions"]})
 
         def catch_up(start, timeout=60):
             made = lambda: max(json.loads(l)["seq"] for l in d.lines if l.startswith('{"boiler_id"'))
@@ -225,6 +252,32 @@ def main():
         rec = sorted(get("records")["records"], key=lambda r: r["seq"])
         zero = [r["seq"] for r in rec if r["ts"] == 0]
         print(f"records {len(rec)}, records with no timestamp {zero}, post codes {sorted({c for c,_ in d.posts})}")
+
+        # A second unit, registered without the oxygen analyser, on blank flash.
+        d.power_off(); BOILER = "BOILER-002"
+        (ROOT / "flash.bin").write_bytes((ROOT / "out-noo2/fw.ino.merged.bin").read_bytes())
+        d = Device(); d.send("@MA 6 0")
+        (ROOT / "device2.pem").write_text(d.pubkey())
+        subprocess.run([sys.executable, "-m", "backend.device", "register", BOILER, str(ROOT / "device2.pem"), str(RATED), "63"],
+                       cwd=REPO, env=ENV, check=True)
+        d.send(f"@TIME {int(time.time())}")
+        ok = wait(lambda: latest()["seq"] >= 3, 45)
+        o2 = latest()["channels"]["AT_102"]
+        check("O2 declared not fitted: no alarm, shown as not fitted with no value",
+              ok and not latest()["alarms"] and o2["state"] == "not_fitted" and o2["value"] is None, f"{o2['state']}, {sorted(codes(), key=str)}")
+        check("O2 not fitted: the unit's own red lamp stays off", not red(d))
+        summ = get("summary")
+        check("O2 not fitted: summary is clean", summ["status"] == "NO_EXCEPTIONS_RECORDED" and summ["audit"]["not_fitted"] == ["AT_102"], summ["status"])
+        for name, idx, chan, value in (("pressure", 0, "PT_101", 11.68), ("water level", 5, "LT_101", 14.4)):
+            d.send(f"@MA {idx} 0")
+            ok = wait(lambda: ("OPEN_LOOP", chan) in codes() and red(d), 25)
+            check(f"O2 not fitted: cut {name} wire still raises its fault, red lamp on", ok, f"{sorted(codes(), key=str)}")
+            d.send(f"@MA {idx} {value}")
+            wait(lambda: not latest()["alarms"] and not red(d), 25)
+        d.send("@CHIP 1 0")
+        ok = wait(lambda: {("NO_DATA", "AT_101"), ("NO_DATA", "LT_101")} <= codes() and red(d), 25)
+        check("O2 not fitted: missing second ADC flags TDS and level, not O2", ok and ("NO_DATA", "AT_102") not in codes(), f"{sorted(codes(), key=str)}")
+        check("second unit: chain intact, nothing refused", get("summary")["audit"]["intact"] and all_codes - {-1} <= {200, 403}, f"{sorted(all_codes)}")
         print(f"{sum(o for _, o in results)}/{len(results)} passed")
     finally:
         d.power_off(); srv.terminate()

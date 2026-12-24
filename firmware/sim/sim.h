@@ -84,3 +84,10 @@ inline int simDigitalRead(int pin) {
     return digitalRead(pin);
 }
 #define digitalRead simDigitalRead
+// Report the two lamps (6 green, 7 red) so the harness can see what the unit itself decided.
+inline void simDigitalWrite(int pin, int level) {
+    static int last[2] = {-1, -1};
+    if ((pin == 6 || pin == 7) && last[pin - 6] != level) Serial.printf("@LED %d %d\n", pin, last[pin - 6] = level);
+    digitalWrite(pin, level);
+}
+#define digitalWrite simDigitalWrite
