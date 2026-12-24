@@ -19,10 +19,14 @@ import { GovtInspectorView } from './components/GovtInspectorView';
 import { LoopCurrentMonitor } from './components/LoopCurrentMonitor';
 import { HardwareCADView } from './components/HardwareCADView';
 import { PitchDeckView } from './components/PitchDeckView';
+import LiveDeviceView from './components/LiveDeviceView';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'split' | 'scada' | 'inspector' | 'cad' | 'deck'>(() => {
+  const [activeTab, setActiveTab] = useState<'live' | 'split' | 'scada' | 'inspector' | 'cad' | 'deck'>(() => {
     if (typeof window !== 'undefined') {
+      if (window.location.hash.includes('live')) {
+        return 'live';
+      }
       if (window.location.pathname.includes('deck') || window.location.hash.includes('deck')) {
         return 'deck';
       }
@@ -213,7 +217,7 @@ export default function App() {
                 </span>
               </div>
               <p className="text-xs text-gray-400 font-mono">
-                Govt. of India (DPIIT / Central Boilers Board) • IBR 1950 Compliance • SIL-2 Hardware Root-of-Trust
+                Signed boiler records to support inspection • Prototype, not a certified safety or government system
               </p>
             </div>
           </div>
@@ -232,11 +236,21 @@ export default function App() {
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-mono font-extrabold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
               <Layers className="w-4 h-4 text-emerald-400" />
-              INDIA EODB SHARED ONLINE REGISTER — STAKEHOLDER ROLE SWITCHER:
+              SHARED ONLINE REGISTER (PROPOSED) — VIEWS:
             </span>
           </div>
 
           <div className="flex flex-wrap items-center bg-[#151D30] p-1 rounded-xl border border-gray-700/80 gap-1">
+            <button
+              onClick={() => setActiveTab('live')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                activeTab === 'live' ? 'bg-emerald-500 text-black' : 'text-gray-300 hover:text-white hover:bg-gray-800/50'
+              }`}
+            >
+              <Terminal className="w-3.5 h-3.5" />
+              <span>Live Device</span>
+            </button>
+
             <button
               onClick={() => setActiveTab('split')}
               className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
@@ -282,7 +296,7 @@ export default function App() {
               }`}
             >
               <Cpu className="w-3.5 h-3.5" />
-              <span>3. SIL-2 Hardware CAD</span>
+              <span>3. Hardware CAD</span>
             </button>
 
             <button
@@ -303,7 +317,15 @@ export default function App() {
       {/* 3. Main Workspace Cockpit */}
       <main className="flex-1 max-w-[1920px] w-full mx-auto p-4 sm:p-6 space-y-6">
         {/* Animated SVG P&ID Digital Twin (Shared Across Operator & Inspector Views) */}
-        {activeTab !== 'deck' && (
+        {activeTab !== 'deck' && activeTab !== 'live' && activeTab !== 'cad' && (
+          <p className="px-4 py-2 rounded-lg border border-amber-500 bg-amber-950/50 text-amber-200 text-sm font-semibold">
+            DEMO MODE: every value on this screen is simulated. Real device readings are on the Live Device tab.
+          </p>
+        )}
+
+        {activeTab === 'live' && <LiveDeviceView />}
+
+        {activeTab !== 'deck' && activeTab !== 'live' && (
           <BoilerPIDSchematic
             telemetry={snapshot.telemetry}
             rawPhysics={snapshot.raw_physics}
@@ -357,15 +379,15 @@ export default function App() {
                     </div>
                     <div>
                       <span className="text-[10px] font-mono text-cyan-400 uppercase font-bold tracking-wider">
-                        Stakeholders 2 &amp; 3: State Inspectorate &amp; Central Govt (DPIIT)
+                        Stakeholders 2 &amp; 3: State and Central Inspectors
                       </span>
                       <h3 className="text-base font-bold text-white">
-                        Statutory Online Register &amp; EODB Auto-Certification
+                        Inspection Support Register
                       </h3>
                     </div>
                   </div>
                   <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-cyan-950 border border-cyan-700 text-cyan-300">
-                    Continuous Zero-Trust Audit
+                    Signature and Chain Checks
                   </span>
                 </div>
 
@@ -439,7 +461,7 @@ export default function App() {
         <div className="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span>SECURE SIL-2 DAEMON ACTIVE</span>
+            <span>PROTOTYPE</span>
             <span>•</span>
             <span>CURVE: NIST P-256 (secp256r1)</span>
             <span>•</span>
@@ -447,7 +469,7 @@ export default function App() {
           </div>
 
           <div className="text-gray-400">
-            TapasShield NSA 6.0 Platform © 2026 Central Boilers Board & DPIIT, Govt. of India.
+            TapasShield NSA 6.0 Platform © 2026 TapasShield team.
           </div>
         </div>
       </footer>

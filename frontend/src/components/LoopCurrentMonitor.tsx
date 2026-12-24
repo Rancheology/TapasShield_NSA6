@@ -74,7 +74,7 @@ export const LoopCurrentMonitor: React.FC<LoopCurrentMonitorProps> = ({
       name: 'Drum Water Level',
       key: 'LT_101',
       afe: 'Derived Level Transducer',
-      adcType: '16-bit / SIL-2',
+      adcType: '16-bit',
       unit: '%',
       min: 0.0,
       max: 100.0,

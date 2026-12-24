@@ -66,7 +66,7 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
         <div className="flex items-center gap-2">
           {isOverpressure || isLowWater ? (
             <span className="flex items-center gap-1.5 px-3 py-1 bg-red-950 border border-red-500 rounded-lg text-xs font-mono font-bold text-red-400 animate-pulse">
-              <AlertTriangle className="w-3.5 h-3.5" /> IBR EMERGENCY ALARM
+              <AlertTriangle className="w-3.5 h-3.5" /> PRESSURE / WATER ALARM
             </span>
           ) : isWireCut ? (
             <span className="flex items-center gap-1.5 px-3 py-1 bg-orange-950 border border-orange-500 rounded-lg text-xs font-mono font-bold text-orange-400 animate-pulse">
@@ -78,7 +78,7 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
             </span>
           ) : (
             <span className="flex items-center gap-1.5 px-3 py-1 bg-emerald-950/70 border border-emerald-600 rounded-lg text-xs font-mono font-semibold text-emerald-400">
-              <ShieldCheck className="w-3.5 h-3.5" /> STATUTORY COMPLIANT (SIL-2)
+              <ShieldCheck className="w-3.5 h-3.5" /> NO ALARMS (SIMULATED)
             </span>
           )}
         </div>

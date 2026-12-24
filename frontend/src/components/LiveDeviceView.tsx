@@ -1,0 +1,140 @@
+import { useEffect, useState } from 'react';
+
+const STATE_TEXT: Record<string, string> = {
+  open_loop: 'Loop open (under 3.6 mA)',
+  over_range: 'Over range (above 21 mA)',
+  no_data: 'No reading from converter',
+};
+
+async function getJson(url: string) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${res.status}`);
+  return res.json();
+}
+
+export default function LiveDeviceView() {
+  const [ids, setIds] = useState<string[]>([]);
+  const [chosen, setChosen] = useState('');
+  const [data, setData] = useState<any>(null);
+  const [error, setError] = useState('');
+  const id = chosen || ids[0] || '';
+
+  useEffect(() => {
+    let stop = false;
+    let timer: number;
+    const poll = async () => {
+      try {
+        const { devices } = await getJson('/api/device');
+        if (stop) return;
+        setIds(devices);
+        const current = chosen || devices[0];
+        if (current) {
+          const base = `/api/device/${encodeURIComponent(current)}`;
+          const [latest, records, summary] = await Promise.all([
+            getJson(`${base}/latest`), getJson(`${base}/records?limit=20`), getJson(`${base}/summary`),
+          ]);
+          if (stop) return;
+          setData({ id: current, latest: latest.latest, records: records.records, summary });
+        }
+        setError('');
+      } catch {
+        if (!stop) setError('Cannot reach the server. Values below may be out of date.');
+      }
+      if (!stop) timer = window.setTimeout(poll, 3000);
+    };
+    poll();
+    return () => { stop = true; window.clearTimeout(timer); };
+  }, [chosen]);
+
+  const view = data?.id === id ? data : null;
+  const latest = view?.latest;
+  const summary = view?.summary;
+
+  return (
+    <div className="space-y-5 text-sm text-gray-200">
+      {error && <p role="alert" className="p-3 rounded-lg border border-amber-600 bg-amber-950/60">{error}</p>}
+      {!ids.length && !error && (
+        <p className="p-4 rounded-lg border border-gray-700">
+          No device is registered yet. See README, “Connect a device”.
+        </p>
+      )}
+      {ids.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <label>
+            Device{' '}
+            <select value={id} onChange={(e) => setChosen(e.target.value)}
+              className="bg-gray-900 border border-gray-700 rounded px-2 py-1">
+              {ids.map((d) => <option key={d}>{d}</option>)}
+            </select>
+          </label>
+          {latest && (
+            <span role="status" className={latest.online ? 'text-emerald-400' : 'text-red-400 font-bold'}>
+              {latest.online ? 'Online' : 'OFFLINE: showing the last record received'} · record #{latest.seq} ·{' '}
+              {new Date(latest.received_at * 1000).toLocaleString()}
+            </span>
+          )}
+          {latest?.source === 'test_sender' && (
+            <span className="px-2 py-0.5 rounded border border-amber-500 text-amber-300">
+              Test sender on a computer, not a real device
+            </span>
+          )}
+        </div>
+      )}
+
+      {latest && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {Object.entries<any>(latest.channels).map(([key, c]) => (
+            <div key={key} className={`p-3 rounded-lg border ${c.state === 'ok' ? 'border-gray-700' : 'border-red-600 bg-red-950/40'}`}>
+              <div className="text-xs text-gray-400">{key.replace('_', '-')} · {c.label}</div>
+              <div className="text-xl font-bold">
+                {c.value === null ? 'Unavailable' : `${c.value} ${c.unit}`}
+              </div>
+              <div className="text-xs text-gray-400">
+                {c.state === 'ok' ? `${c.ma.toFixed(2)} mA` : STATE_TEXT[c.state]}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {summary && (
+        <div className="p-4 rounded-lg border border-gray-700 space-y-2">
+          <div className={`font-bold ${summary.status === 'NO_EXCEPTIONS_RECORDED' ? 'text-emerald-400' : 'text-red-400'}`}>
+            {summary.status.replace(/_/g, ' ')}
+          </div>
+          <div>
+            {summary.audit.records} stored records.{' '}
+            {summary.audit.altered.length
+              ? `${summary.audit.altered.length} altered after signing.`
+              : 'All signatures match.'}{' '}
+            {summary.audit.gaps.length > 0 && `${summary.audit.gaps.length} gap(s) in the chain.`}
+          </div>
+          {summary.exceptions.map((e: any) => (
+            <div key={e.code}>
+              {e.code.replace(/_/g, ' ')}: {e.records} record(s), #{e.first_seq} to #{e.last_seq}
+            </div>
+          ))}
+          <div className="text-xs text-gray-400">{summary.note}</div>
+        </div>
+      )}
+
+      {view?.records.length > 0 && (
+        <table className="w-full text-xs text-left">
+          <thead className="text-gray-400">
+            <tr><th className="py-1">Record</th><th>Received</th><th>Alarms</th><th>Hash</th></tr>
+          </thead>
+          <tbody>
+            {view.records.map((r: any) => (
+              <tr key={r.seq} className="border-t border-gray-800">
+                <td className="py-1">#{r.seq}{!r.chain_ok && ' (gap)'}</td>
+                <td>{new Date(r.received_at * 1000).toLocaleTimeString()}</td>
+                <td>{r.alarms.map((a: any) => a.code.replace(/_/g, ' ')).join(', ') || 'none'}</td>
+                <td className="font-mono">{r.hash.slice(0, 16)}…</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}

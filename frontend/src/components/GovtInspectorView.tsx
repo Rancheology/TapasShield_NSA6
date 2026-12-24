@@ -95,8 +95,8 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
   };
 
   const isVerified = cryptoState?.signature_valid && cryptoState?.hash_chain_valid;
-  const isTampered = ledgerStatus?.tamper_detected || (auditReport && !auditReport.chain_valid);
-  const isRevoked = certificateData?.eodb_green_channel_status === 'REVOKED_STATUTORY_BREACH' || isTampered || (telemetry?.pressure_bar > 15.0);
+  const isTampered = cryptoState?.hash_chain_valid === false || (auditReport && !auditReport.chain_valid);
+  const isRevoked = certificateData?.eodb_green_channel_status === 'REVOKED_STATUTORY_BREACH' || isTampered;
 
   return (
     <div className="space-y-6">
@@ -110,14 +110,14 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-gray-100 tracking-wide uppercase">
-                  Central Boilers Board (DPIIT) & State Boiler Inspectorate e-Register
+                  Boiler Inspection Register (Demonstration)
                 </h2>
                 <span className="bg-emerald-950/80 border border-emerald-600/60 text-emerald-400 font-mono text-[10px] px-2 py-0.5 rounded font-bold">
-                  IBR SEC. 2(c) CERTIFIED
+                  PROPOSAL
                 </span>
               </div>
               <p className="text-xs font-mono text-gray-400">
-                Official Statutory Registry | Monitored Boiler ID: <span className="text-gray-200 font-semibold">{telemetry?.boiler_id ?? 'IBR-TN-VEL-2026-0891'}</span>
+                Simulated data | Monitored Boiler ID: <span className="text-gray-200 font-semibold">{telemetry?.boiler_id ?? 'IBR-TN-VEL-2026-0891'}</span>
               </p>
             </div>
           </div>
@@ -133,7 +133,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
               }`}
             >
               <Award className="w-3.5 h-3.5" />
-              <span>{isRevoked ? 'View Revoked Certificate' : 'View Digital IBR Form-VI'}</span>
+              <span>{isRevoked ? 'View Exceptions' : 'View Monitoring Summary'}</span>
             </button>
 
             <button
@@ -215,9 +215,9 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
           </div>
 
           <div className="p-3 bg-gray-900/80 rounded-lg border border-gray-800">
-            <span className="text-gray-400 block text-[10px]">HARDWARE SIL CHIP</span>
-            <span className="text-emerald-400 font-bold text-sm">ATECC608B</span>
-            <span className="text-gray-400 block text-[10px]">Slot 0 Locked (ECDSA P-256)</span>
+            <span className="text-gray-400 block text-[10px]">SIGNING KEY (DEMO)</span>
+            <span className="text-emerald-400 font-bold text-sm">Software P-256</span>
+            <span className="text-gray-400 block text-[10px]">ATECC608B not used yet</span>
           </div>
 
           <div className="p-3 bg-gray-900/80 rounded-lg border border-gray-800">
@@ -229,11 +229,11 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
           </div>
 
           <div className="p-3 bg-gray-900/80 rounded-lg border border-gray-800">
-            <span className="text-gray-400 block text-[10px]">EODB CERTIFICATE SEAL</span>
+            <span className="text-gray-400 block text-[10px]">SUMMARY STATUS</span>
             <span className={`font-bold text-sm ${!isRevoked ? 'text-emerald-400' : 'text-red-400'}`}>
-              {!isRevoked ? 'GREEN-CHANNEL AUTO' : 'STATUTORY HOLD / REVOKED'}
+              {!isRevoked ? 'NO EXCEPTIONS' : 'NEEDS INSPECTION'}
             </span>
-            <span className="text-gray-400 block text-[10px]">IBR Form-VI Digital</span>
+            <span className="text-gray-400 block text-[10px]">Over the whole record</span>
           </div>
         </div>
       </div>
@@ -245,10 +245,10 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
             <Globe className="w-5 h-5 text-cyan-400" />
             <div>
               <h3 className="text-sm font-bold text-gray-100 uppercase tracking-wide">
-                Central Govt (DPIIT) National Industrial Cluster Grid
+                Multi-State Cluster View (sample data except the first row)
               </h3>
               <p className="text-xs font-mono text-gray-400">
-                Multi-State Real-Time Telemetry &amp; Statutory Compliance Oversight
+                How a regulator could see many boilers
               </p>
             </div>
           </div>
@@ -257,7 +257,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
           <div className="flex items-center gap-3">
             <div className="px-3 py-1 rounded-lg bg-emerald-950/70 border border-emerald-600/70 text-emerald-300 font-mono text-xs flex items-center gap-1.5 shadow-sm">
               <Clock className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Inspection Queue: <strong className="text-emerald-200">14 Days Manual Visit → 0 Sec Continuous Audit</strong></span>
+              <span>Records support inspections. They do not replace them.</span>
             </div>
             <div className="px-2.5 py-1 rounded bg-gray-900 border border-gray-800 text-xs font-mono text-gray-300">
               Active States: <span className="text-cyan-400 font-bold">4 (TN, GJ, MH, PB)</span>
@@ -296,14 +296,14 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
                   >
                     <td className="py-2.5 px-3 flex items-center gap-2">
                       {isLive && (
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" title="Live SIL Hardware Stream" />
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" title="Simulated live stream" />
                       )}
                       <span className={isLive ? 'text-emerald-300 font-bold' : 'text-gray-200'}>
                         {boiler.registration_id}
                       </span>
                       {isLive && (
                         <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-900/80 text-emerald-300 border border-emerald-700">
-                          LIVE SIL
+                          SIMULATED
                         </span>
                       )}
                     </td>
@@ -359,10 +359,10 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
           <div>
             <h3 className="text-sm font-bold text-gray-100 uppercase tracking-wide flex items-center gap-2">
               <Lock className="w-4 h-4 text-emerald-400" />
-              Cryptographic Telemetry Chain (Zero-Trust Verified Ledger)
+              Signed Hash-Chained Ledger
             </h3>
             <p className="text-xs font-mono text-gray-400">
-              Each block contains SHA-256 hash pointer to predecessor and NIST P-256 DER signature from hardware root-of-trust
+              Each block contains SHA-256 hash pointer to predecessor and NIST P-256 DER signature
             </p>
           </div>
 
@@ -478,7 +478,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
               <div className="flex items-center gap-2">
                 <Key className="w-5 h-5 text-emerald-400" />
                 <h3 className="font-bold text-gray-100 text-sm">
-                  ATECC608B Provisioned ECDSA P-256 Public Key (PEM)
+                  Demo ECDSA P-256 Public Key (PEM)
                 </h3>
               </div>
               <button
@@ -490,7 +490,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
             </div>
 
             <p className="text-xs text-gray-400 mb-3">
-              This public key is permanently registered with the State Boiler Inspectorate. Telemetry signed by the on-chip private key in Slot 0 is verified against this certificate.
+              The simulator makes this key when the server starts. A real device keeps its own key and is registered once.
             </p>
 
             <pre className="bg-[#090D16] p-4 rounded-lg border border-gray-800 text-[11px] font-mono text-emerald-400 overflow-x-auto select-all">
@@ -523,19 +523,19 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
               </button>
 
               <div className="inline-block px-3 py-1 bg-emerald-950/80 border border-emerald-500/70 rounded-full text-emerald-300 font-mono text-[11px] font-bold tracking-wider uppercase mb-2">
-                GOVERNMENT OF INDIA • STATUTORY EODB REGISTRY
+                DEMONSTRATION • NOT ISSUED BY ANY AUTHORITY
               </div>
               <h2 className="text-lg font-black text-white tracking-wide uppercase font-serif">
-                Directorate of Boilers • Government of Tamil Nadu
+                TapasShield Monitoring Summary
               </h2>
               <p className="text-xs text-gray-300 font-mono mt-0.5">
-                In Concurrence with the Central Boilers Board (CBB) &amp; DPIIT (Ministry of Commerce &amp; Industry)
+                Prepared to support an inspector's review
               </p>
               <h3 className="text-base font-extrabold text-emerald-400 uppercase tracking-widest mt-2 border-t border-b border-gray-800 py-1 font-mono">
-                FORM-VI: CERTIFICATE FOR THE USE OF A BOILER
+                RECORD OF EXCEPTIONS
               </h3>
               <p className="text-[11px] text-gray-400 font-mono mt-1">
-                Indian Boiler Regulations 1950 (Rule 392 &amp; Continuous Digital Telemetry Revision 2026)
+                Not a certificate of use. Only the boiler authority can issue one.
               </p>
             </div>
 
@@ -549,19 +549,19 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
                     </div>
                     <div>
                       <div className="text-xs font-mono font-bold text-emerald-400 tracking-wider">
-                        IBR GREEN-CHANNEL AUTO-RENEWAL SEAL
+                        SIMULATED RECORD
                       </div>
                       <div className="text-base font-extrabold text-white">
-                        DIGITAL USE CERTIFICATE: APPROVED &amp; VALID
+                        NO EXCEPTIONS RECORDED
                       </div>
                       <div className="text-[11px] font-mono text-emerald-300/80">
-                        Zero In-Person Inspection Queue • Zero Manual Bribery Touchpoint
+                        Checked over every stored record
                       </div>
                     </div>
                   </div>
                   <div className="text-right hidden sm:block font-mono text-xs text-emerald-300">
                     <div>CERT #{certificateData.certificate_id}</div>
-                    <div className="text-[10px] text-gray-400">VALID UNTIL: {certificateData.valid_until?.slice(0, 10)}</div>
+                    <div className="text-[10px] text-gray-400">{certificateData.valid_until}</div>
                   </div>
                 </div>
               ) : (
@@ -572,19 +572,19 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
                     </div>
                     <div>
                       <div className="text-xs font-mono font-bold text-red-400 tracking-wider">
-                        STATUTORY ENFORCEMENT NOTICE — IBR SECTION 14
+                        EXCEPTIONS FOUND
                       </div>
                       <div className="text-base font-extrabold text-white">
-                        CERTIFICATE OF USE IMMEDIATELY REVOKED
+                        NEEDS INSPECTION
                       </div>
                       <div className="text-[11px] font-mono text-red-300">
-                        Immediate Steam Cessation Order • Inspector Hold Placed on Cluster Node
+                        Reasons are listed below
                       </div>
                     </div>
                   </div>
                   <div className="text-right hidden sm:block font-mono text-xs text-red-300">
-                    <div>STATUS: REVOKED</div>
-                    <div className="text-[10px] text-red-400">NON-COMPLIANT</div>
+                    <div>STATUS: FLAGGED</div>
+                    <div className="text-[10px] text-red-400">SIMULATED</div>
                   </div>
                 </div>
               )}
@@ -595,14 +595,12 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
               <div className="mb-5 p-3.5 bg-red-950/60 border border-red-800 rounded-xl font-mono text-xs text-red-200">
                 <div className="font-bold text-red-300 mb-1 flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4 text-red-400" />
-                  Forensic Grounds for Certificate Revocation:
+                  What was found:
                 </div>
                 <ul className="list-disc list-inside space-y-0.5 text-[11px] text-red-200">
                   {certificateData.revocation_reasons?.map((reason: string, i: number) => (
                     <li key={i}>{reason}</li>
                   ))}
-                  {isTampered && <li>Cryptographic Hash Chain Tamper Fraud Detected via Server Memory Inspection</li>}
-                  {telemetry?.pressure_bar > 15.0 && <li>Exceeded Statutory MAWP 15.0 bar (Current: {telemetry.pressure_bar.toFixed(2)} bar)</li>}
                 </ul>
               </div>
             )}
@@ -622,20 +620,19 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
 
               <div className="p-3.5 rounded-xl bg-gray-900/80 border border-gray-800 space-y-2">
                 <div className="text-gray-400 text-[10px] uppercase font-bold tracking-wider text-cyan-400">
-                  Zero-Trust Telemetry Verification Summary
+                  Verification Summary
                 </div>
                 <div><span className="text-gray-400">Total Verified Packets:</span> <span className="text-white font-bold">{certificateData.telemetry_verification_summary?.total_verified_blocks}</span></div>
                 <div><span className="text-gray-400">Zero MAWP Violations:</span> <span className={certificateData.telemetry_verification_summary?.zero_mawp_violations_verified ? 'text-emerald-400' : 'text-red-400 font-bold'}>{certificateData.telemetry_verification_summary?.zero_mawp_violations_verified ? 'VERIFIED (0 Overpressure Events)' : 'FAILED (>15.0 bar recorded)'}</span></div>
                 <div><span className="text-gray-400">ECDSA P-256 Public Key:</span> <span className="text-emerald-400 font-mono text-[10px] break-all">{certificateData.telemetry_verification_summary?.ecdsa_public_key_fingerprint}</span></div>
                 <div><span className="text-gray-400">Chain Tip Hash:</span> <span className="text-cyan-300 font-mono text-[10px] break-all">{certificateData.telemetry_verification_summary?.sha256_chain_tip_hash}</span></div>
-                <div><span className="text-gray-400">EODB Queue Reduction:</span> <span className="text-gray-200 font-bold text-[10px]">{certificateData.telemetry_verification_summary?.inspection_delay_reduction}</span></div>
               </div>
             </div>
 
             {/* Cryptographic Hardware Seal Footer */}
             <div className="pt-4 border-t border-gray-800 text-xs font-mono flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="text-gray-500 block text-[10px]">DIGITAL IBR SIGNATURE (SECP256R1 / HARDWARE ROOTED)</span>
+                <span className="text-gray-500 block text-[10px]">SIGNATURE (ECDSA SECP256R1, DEMO KEY)</span>
                 <span className="text-cyan-400 text-[10px] break-all">
                   {certificateData.ecdsa_digital_signature_hex || 'ECDSA_P256_VERIFIED'}
                 </span>

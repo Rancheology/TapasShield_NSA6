@@ -36,7 +36,7 @@ export const HardwareCADView: React.FC<HardwareCADViewProps> = ({ telemetry }) =
   // 42 Components matching KICAD_BOM_AND_NETLIST.md
   const bomComponents = [
     { ref: 'U1', qty: 1, val: 'ESP32-S3-WROOM-1', pkg: 'SMD Module 41-SMD', desc: 'Xtensa Dual-Core @ 240MHz, 16MB Flash, 8MB PSRAM', mfr: 'Espressif Systems', zone: 'Zone 5' },
-    { ref: 'U2', qty: 1, val: 'ATECC608B-TNGISVA', pkg: 'SOIC-8 (150 mil)', desc: 'Hardware Root-of-Trust, Slot 0 ECDSA P-256 Signer', mfr: 'Microchip Tech', zone: 'Zone 4' },
+    { ref: 'U2', qty: 1, val: 'ATECC608B-TNGISVA', pkg: 'SOIC-8 (150 mil)', desc: 'Secure element (fitted on board, not yet used by firmware)', mfr: 'Microchip Tech', zone: 'Zone 4' },
     { ref: 'U3', qty: 1, val: 'ADS1115IDGSR', pkg: 'MSOP-10 (3x3mm)', desc: '16-Bit 860SPS 4-Channel Delta-Sigma ADC (PGA ±4.096V)', mfr: 'Texas Instruments', zone: 'Zone 3' },
     { ref: 'U4', qty: 1, val: 'TPS54302DDCR', pkg: 'SOT-23-6', desc: '28V 3A Synchronous Step-Down DC-DC Converter (24V -> 5V)', mfr: 'Texas Instruments', zone: 'Zone 1' },
     { ref: 'U5', qty: 1, val: 'AP2112K-3.3TRG1', pkg: 'SOT-23-5', desc: 'Ultra-low noise 3.3V 600mA LDO Linear Regulator', mfr: 'Diodes Inc.', zone: 'Zone 1' },
@@ -73,8 +73,8 @@ export const HardwareCADView: React.FC<HardwareCADViewProps> = ({ telemetry }) =
     { ref: 'R13', qty: 1, val: '220 Ω ±1%', pkg: '0603 SMD', desc: 'LED Current Limiting Resistor for Emerald Verified LED', mfr: 'Panasonic', zone: 'Zone 6' },
     { ref: 'R14', qty: 1, val: '220 Ω ±1%', pkg: '0603 SMD', desc: 'LED Current Limiting Resistor for Crimson Tamper LED', mfr: 'Panasonic', zone: 'Zone 6' },
     { ref: 'LED1', qty: 1, val: 'Emerald Green 525nm', pkg: '0805 SMD', desc: 'Verified Cryptographic State & Valid Signature Indicator', mfr: 'Kingbright', zone: 'Zone 6' },
-    { ref: 'LED2', qty: 1, val: 'Crimson Red 625nm', pkg: '0805 SMD', desc: 'Tamper / IBR Overpressure / Wire-Cut Alarm Indicator', mfr: 'Kingbright', zone: 'Zone 6' },
-    { ref: 'SW1', qty: 1, val: 'PTS645SM43SMTR', pkg: 'SMD Tactile 6x6mm', desc: 'SIL Tamper / Wire Break Emulation Pushbutton (GPIO5)', mfr: 'C&K Components', zone: 'Zone 6' },
+    { ref: 'LED2', qty: 1, val: 'Crimson Red 625nm', pkg: '0805 SMD', desc: 'Tamper / overpressure / wire-cut alarm indicator', mfr: 'Kingbright', zone: 'Zone 6' },
+    { ref: 'SW1', qty: 1, val: 'PTS645SM43SMTR', pkg: 'SMD Tactile 6x6mm', desc: 'Enclosure tamper switch / test pushbutton (GPIO5)', mfr: 'C&K Components', zone: 'Zone 6' },
     { ref: 'L1', qty: 1, val: '10 µH ±20% 3.5A', pkg: 'SMD 7.3x7.3mm', desc: 'Synchronous Buck Output Power Inductor (SRN6045)', mfr: 'Bourns', zone: 'Zone 1' },
     { ref: 'H1-H4', qty: 4, val: 'M3_Mounting_Hole', pkg: 'MountingHole 3.2mm', desc: 'Corner Mechanical Mounting Holes with 6mm Ground Pads', mfr: 'Hardware Standard', zone: 'Chassis' },
   ];
@@ -89,9 +89,9 @@ export const HardwareCADView: React.FC<HardwareCADViewProps> = ({ telemetry }) =
     { net: 'AIN2_TT102', from: 'J4 -> D3 -> R3 -> R8', to: 'U3 Pin 6 (AIN2)', desc: 'Stack Temp Loop 3: 0-500 °C (16-bit ADS1115)' },
     { net: 'AIN3_FT101', from: 'J5 -> D4 -> R4 -> R9', to: 'U3 Pin 7 (AIN3)', desc: 'Flow Loop 4: 0-5000 kg/hr (16-bit ADS1115)' },
     { net: 'AIN4_AT101', from: 'J6 -> D5 -> R5 -> R10/C5', to: 'U1 Pin 4 (GPIO4 / ADC1_CH3)', desc: 'TDS & Level Loop 5 (Direct ESP32 12-bit SAR ADC)' },
-    { net: 'TAMPER_IN', from: 'SW1 Pin 2', to: 'U1 Pin 10 (GPIO5)', desc: 'Active-Low SIL Tamper Emulation Line' },
+    { net: 'TAMPER_IN', from: 'SW1 Pin 2', to: 'U1 Pin 10 (GPIO5)', desc: 'Active-low tamper line' },
     { net: 'LED_GREEN', from: 'U1 Pin 11 (GPIO6)', to: 'R13 (220Ω) -> LED1 Anode', desc: 'Verified Telemetry Status Indication' },
-    { net: 'LED_RED', from: 'U1 Pin 12 (GPIO7)', to: 'R14 (220Ω) -> LED2 Anode', desc: 'Tamper / Statutory IBR Alarm Indication' },
+    { net: 'LED_RED', from: 'U1 Pin 12 (GPIO7)', to: 'R14 (220Ω) -> LED2 Anode', desc: 'Tamper / alarm indication' },
   ];
 
   const filteredBOM = bomComponents.filter(c => 
@@ -116,7 +116,7 @@ export const HardwareCADView: React.FC<HardwareCADViewProps> = ({ telemetry }) =
                   Hardware CAD, KiCad 8 PCB &amp; ISO Schematic Blueprint
                 </h2>
                 <span className="bg-cyan-950/80 border border-cyan-600/60 text-cyan-400 font-mono text-[10px] px-2 py-0.5 rounded font-bold">
-                  IEC 61508 SIL-2 HARDWARE
+                  PROTOTYPE, NOT CERTIFIED
                 </span>
               </div>
               <p className="text-xs font-mono text-gray-400">
@@ -508,7 +508,7 @@ export const HardwareCADView: React.FC<HardwareCADViewProps> = ({ telemetry }) =
                   {showSilkscreen && (
                     <g fill="#F8FAFC" opacity="0.85">
                       <text x="500" y="55" fontSize="18" fontFamily="monospace" fontWeight="bold" textAnchor="middle">
-                        TAPASSHIELD INDUSTRIAL SIL-2 EDGE NODE
+                        TAPASSHIELD EDGE NODE
                       </text>
                       <text x="500" y="75" fontSize="11" fontFamily="monospace" textAnchor="middle" fill="#94A3B8">
                         IBR-TN-VEL-2026-0891 • 120mm × 90mm • REV 6.0
