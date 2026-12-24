@@ -48,7 +48,7 @@ These records are marked `test_sender` so they cannot pass as a real device.
 
 1. Copy `firmware/include/secrets.example.h` to `firmware/include/secrets.h` and fill in Wi-Fi, boiler id and server URL.
 2. `cd firmware`, then `pio run -t upload` and `pio device monitor`. On first boot the unit makes its key and prints the public key.
-3. Save the public key to a file and register it on the server's computer: `python -m backend.device register BOILER-ID key.pem RATED_BAR`, where `RATED_BAR` is the boiler's rated pressure in bar gauge, the same number as in `secrets.h`. A device whose number differs raises `RATING_MISMATCH`.
+3. Save the public key to a file and register it on the server's computer: `python -m backend.device register BOILER-ID key.pem RATED_BAR`, where `RATED_BAR` is the boiler's rated pressure in bar gauge, the same number as in `secrets.h`. A device whose number differs raises `RATING_MISMATCH`. To correct a wrong rating run `python -m backend.device rerate BOILER-ID RATED_BAR`: it applies to records received from then on, older ones keep the old judgment, and the tab shows the old value, the new value and the time. A database from before ratings existed gives every boiler 15 bar, so check each one.
 4. Start the server so the device can reach it: `uvicorn backend.main:app --host 0.0.0.0 --port 8000`
 
 `--host 0.0.0.0` exposes the portal to your whole network, and reading data needs no login. Use it on a network you trust. Plain `http://` is for bench tests; use `https://` with the server's CA certificate otherwise.

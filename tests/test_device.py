@@ -204,3 +204,35 @@ def test_rated_pressure_is_per_boiler(setup):
     assert "OVERPRESSURE" in codes and "RATING_MISMATCH" not in codes
     store.ingest(*build("SMALL", 2, a["hash"], key, rated=15.0))
     assert "RATING_MISMATCH" in {x["code"] for x in store.latest("SMALL")["alarms"]}
+
+
+@pytest.mark.parametrize("field,value", [("rated_bar", 10**400), ("rated_bar", 25), ("rated_bar", 0),
+                                         ("seq", 10**30), ("ts", 10**400), ("ma", {"PT_101": 10**400})])
+def test_absurd_signed_numbers_are_rejected(setup, field, value):
+    store, key = setup
+    raw, _ = build("B1", 1, GENESIS, key)
+    raw = json.dumps({**json.loads(raw), field: value})
+    with pytest.raises(Rejected) as e:
+        store.ingest(raw, key.sign(raw.encode(), ec.ECDSA(hashes.SHA256())).hex())
+    assert e.value.status == 422
+    assert store.summary("B1")["status"] == "NO_DATA"
+
+
+def test_rerate_is_recorded_and_does_not_rejudge_old_records(setup):
+    store, key = setup
+    a = send(store, key, 1, GENESIS)  # 12 bar, judged at 15
+    store.rerate("B1", 10.5)
+    store.ingest(*build("B1", 2, a["hash"], key, rated=10.5))
+    new, old = store.records("B1")
+    assert "OVERPRESSURE" in [x["code"] for x in new["alarms"]] and old["alarms"] == []
+    summary = store.summary("B1")
+    assert summary["audit"]["intact"]
+    change = summary["audit"]["rating_changes"][0]
+    assert (change["old_bar"], change["new_bar"], change["after_seq"]) == (15.0, 10.5, 1) and change["at"]
+
+
+def test_all_rows_deleted_is_not_no_data(setup):
+    store, key = setup
+    send(store, key, 1, GENESIS)
+    store.db.execute("DELETE FROM records")
+    assert store.summary("B1")["status"] == "NEEDS_INSPECTION"

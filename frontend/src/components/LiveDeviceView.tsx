@@ -133,6 +133,12 @@ export default function LiveDeviceView() {
             {summary.audit.gaps.length > 0 && `${summary.audit.gaps.length} gap(s) in the chain. `}
             {summary.audit.newest_removed > 0 && `${summary.audit.newest_removed} newest record(s) removed.`}
           </div>
+          {summary.audit.rating_changes.map((c: any) => (
+            <div key={c.at} className="text-base font-bold text-amber-300">
+              Rated pressure changed from {c.old_bar} to {c.new_bar} bar on {measured(Math.floor(c.at))}. Records up to #
+              {c.after_seq} are still judged at {c.old_bar} bar.
+            </div>
+          ))}
           {summary.audit.silences.map((s: any) => (
             <div key={s.seq}>No readings from {measured(s.from_ts)} to {measured(s.to_ts)}</div>
           ))}
