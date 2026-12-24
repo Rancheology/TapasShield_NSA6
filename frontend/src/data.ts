@@ -5,7 +5,7 @@ export type Channel = { label: string; unit: string; ma: number | null; value: n
 export type Alarm = { code: string; channel: string | null; safety: boolean };
 export type Rec = {
   seq: number; ts: number; received_at: number; hash: string; chain_ok: boolean; altered: boolean;
-  source: string; channels: Record<string, Channel>; alarms: Alarm[]; online?: boolean;
+  source: string; signature: string; raw_hash: string; prev_hash?: string; channels: Record<string, Channel>; alarms: Alarm[]; online?: boolean;
 };
 export type Exception = {
   code: string; safety: boolean; records: number; first_seq: number; first_ts: number; last_seq: number; last_ts: number;
@@ -16,7 +16,7 @@ export type Summary = {
     records: number; intact: boolean; altered: { seq: number }[]; gaps: { after_seq: number; seq: number }[];
     silences: { seq: number; from_ts: number; to_ts: number }[]; newest_removed: number; rated_bar: number;
     not_fitted: string[]; rating_changes: { after_seq: number; old_bar: number; new_bar: number; at: number }[];
-    tip: { seq: number; hash: string }; key_fingerprint: string | null;
+    tip: { seq: number; hash: string }; key_fingerprint: string | null; public_key_pem: string | null;
   };
 };
 export type Boiler = { id: string; latest: Rec | null; records: Rec[]; summary: Summary };

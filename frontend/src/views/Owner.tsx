@@ -2,7 +2,9 @@ import type { Boiler } from '../data';
 import Gauge from '../components/Gauge';
 import Mimic from '../components/Mimic';
 import Trend from '../components/Trend';
-import { STATE_TEXT, SHORT, alarmAction, alarmTitle, tag, when } from '../words';
+import Loops from '../components/Loops';
+import Performance from '../components/Performance';
+import { alarmAction, alarmTitle, when } from '../words';
 
 export default function Owner({ boiler }: { boiler: Boiler }) {
   const { latest, records, summary } = boiler;
@@ -55,26 +57,9 @@ export default function Owner({ boiler }: { boiler: Boiler }) {
         </section>
       </div>
 
-      <section className="card">
-        <h3>Pressure trend, last {records.length} records</h3>
-        <Trend records={records} rated={rated} />
-      </section>
+      <Performance records={records} latest={latest} rated={rated} />
+      <Loops latest={latest} />
 
-      <div className="split">
-        <section className="card">
-          <h3>Sensors</h3>
-          <ul className="rows">
-            {Object.entries(latest.channels).map(([key, c]) => (
-              <li key={key} className={latest.alarms.some((a) => a.channel === key) ? 'row-bad' : ''}>
-                <span className="dot" data-state={latest.alarms.some((a) => a.channel === key) ? 'alarm' : c.state} />
-                <span>{SHORT[key]} <small>{tag(key)}</small></span>
-                <b>{c.value === null ? 'Unavailable' : `${c.value} ${c.unit}`}</b>
-                <small>{c.state === 'ok' ? `${c.ma!.toFixed(2)} mA` : STATE_TEXT[c.state]}</small>
-              </li>
-            ))}
-            {latest.altered && <li>Values hidden because the record was changed.</li>}
-          </ul>
-        </section>
         <section className="card">
           <h3>What has happened</h3>
           {!summary.exceptions.length && !summary.audit.altered.length && <p className="muted">No problems recorded so far.</p>}
@@ -89,7 +74,6 @@ export default function Owner({ boiler }: { boiler: Boiler }) {
           </ul>
           <p className="muted small">Your inspector sees this same history. For a real boiler, this website has no way to clear it.</p>
         </section>
-      </div>
     </div>
   );
 }

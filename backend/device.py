@@ -302,13 +302,15 @@ class DeviceStore:
 
     def _view(self, pem, rated, row, fitted) -> dict:
         view = {"seq": row["seq"], "received_at": row["received_at"], "hash": row["hash"],
-                "chain_ok": bool(row["chain_ok"])}
+                "chain_ok": bool(row["chain_ok"]), "signature": row["signature"],
+                # what the stored bytes hash to now; differs from "hash" once someone edits them
+                "raw_hash": hashlib.sha256(row["raw"].encode()).hexdigest()}
         checked = self._check(pem, rated, row, fitted)
         if checked is None:  # show no values from a record that no longer matches its signature
             return {**view, "altered": True, "ts": 0, "source": "unknown", "channels": {},
                     "alarms": [{"code": "RECORD_ALTERED", "channel": None, "safety": False}]}
         p, analysis = checked
-        return {**view, "altered": False, "ts": p["ts"], "source": p.get("source", "device"), **analysis}
+        return {**view, "altered": False, "prev_hash": p["prev_hash"], "ts": p["ts"], "source": p.get("source", "device"), **analysis}
 
     def records(self, boiler_id: str, limit: int = 50) -> list:
         pem, rated = self._pem(boiler_id), self._rating_by_seq(boiler_id)
@@ -352,6 +354,7 @@ class DeviceStore:
         return {"records": len(rows), "intact": not (problems or gaps or removed), "altered": problems,
                 "gaps": gaps, "silences": silences, "newest_removed": removed,
                 "rated_bar": self.rated(boiler_id), "not_fitted": [k for i, k in enumerate(CHANNELS) if not self.fitted(boiler_id) >> i & 1], "rating_changes": self.rating_changes(boiler_id), "tip": {"seq": prev[0], "hash": prev[1]},
+                "public_key_pem": pem,
                 "key_fingerprint": hashlib.sha256("".join(pem.split()).encode()).hexdigest()[:16] if pem else None}
 
     def summary(self, boiler_id: str) -> dict:

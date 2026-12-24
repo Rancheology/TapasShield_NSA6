@@ -6,10 +6,10 @@ import Owner from './views/Owner';
 
 type View = 'owner' | 'inspector';
 const SCENARIOS = [
-  ['normal', 'Normal running'],
-  ['overpressure', 'Over pressure'],
-  ['wirecut', 'Cut sensor wire'],
-  ['fake', 'Fake sensor signal'],
+  ['normal', 'Normal (12 bar)'],
+  ['overpressure', 'MAWP overpressure'],
+  ['wirecut', 'Sensor wire cut'],
+  ['fake', 'Sensor spoof'],
 ];
 
 // Older links: #live meant the real device, #simulator the demo.
@@ -63,13 +63,14 @@ function Site({ view, setView, source, setSource }:
           </div>
           {simulated ? (
             <>
+              <span className="live">{error ? 'RECONNECTING' : 'LIVE'} · SEQ #{boiler?.latest?.seq ?? '—'}</span>
               <div className="scenarios" role="group" aria-label="Simulator controls">
                 {SCENARIOS.map(([id, name]) => (
                   <button type="button" key={id} className="btn" aria-pressed={mode === id} onClick={() => post(`scenario/${id}`)}>{name}</button>
                 ))}
-                <button type="button" className="btn danger" onClick={() => post('scenario/edit-log')}>Edit the stored log</button>
+                <button type="button" className="btn danger" onClick={() => post('scenario/edit-log')}>Simulate DB tamper</button>
               </div>
-              <button type="button" className="btn" onClick={() => post('reset')}>Reset</button>
+              <button type="button" className="btn" onClick={() => post('reset')}>Reset system</button>
               {said && <p className="said" role="status">{said}</p>}
             </>
           ) : <p>Showing readings from registered boxes. Simulator buttons do not touch them.</p>}
@@ -80,7 +81,7 @@ function Site({ view, setView, source, setSource }:
         <div className="wrap">
           <div className="brand">
             <span className="mark" aria-hidden="true">T</span>
-            <div><h1>TapasShield</h1><small>Boiler monitor and signed log</small></div>
+            <div><h1>TapasShield <span className="badge">NSA 6.0</span></h1><small>Signed boiler records to support inspection · Prototype, not a certified safety or government system</small></div>
           </div>
           <nav className="views no-print" aria-label="Views">
             {(['owner', 'inspector'] as View[]).map((v) => (
@@ -114,11 +115,12 @@ function Site({ view, setView, source, setSource }:
         {!simulated && !loading && !ids.length && <p className="card">No device is registered yet. See README, “Connect a device”.</p>}
         {boiler && (view === 'owner'
           ? <Owner boiler={boiler} />
-          : <Inspector key={`${source}-${boiler.id}`} boiler={boiler} simulated={simulated} />)}
+          : <Inspector key={`${source}-${boiler.id}`} boiler={boiler} simulated={simulated} onTamper={() => post('scenario/edit-log')} />)}
       </main>
 
       <footer className="wrap">
-        <span>Prototype. It records and reports; it does not control the boiler and does not replace relief valves, interlocks or inspection.</span>
+        <span className="mono">PROTOTYPE · CURVE NIST P-256 (secp256r1) · AFE ADS1115 16-bit · 150 Ω shunt</span>
+        <span>It records and reports; it does not control the boiler and does not replace relief valves, interlocks or inspection.</span>
         <a className="no-print" href="/hardware.html" target="_blank" rel="noreferrer">Hardware design (separate page)</a>
       </footer>
     </>

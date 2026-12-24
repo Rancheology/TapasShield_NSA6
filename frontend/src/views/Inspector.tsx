@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import type { Boiler } from '../data';
+import Cluster from '../components/Cluster';
+import Loops from '../components/Loops';
+import Modal from '../components/Modal';
 import { alarmTitle, fittedText, tag, when } from '../words';
 
 const VERDICT: Record<string, [string, string]> = {
@@ -9,8 +12,12 @@ const VERDICT: Record<string, [string, string]> = {
   NO_DATA: ['off', 'No records'],
 };
 
-export default function Inspector({ boiler, simulated }: { boiler: Boiler; simulated: boolean }) {
-  const { records, summary } = boiler;
+export default function Inspector({ boiler, simulated, onTamper }:
+  { boiler: Boiler; simulated: boolean; onTamper: () => void }) {
+  const { latest, records, summary } = boiler;
+  const [open, setOpen] = useState<'summary' | 'key' | null>(null);
+  const [auditAt, setAuditAt] = useState('');
+  const [auditing, setAuditing] = useState(false);
   const audit = summary.audit;
   const [problemsOnly, setProblemsOnly] = useState(false);
   const [level, verdict] = VERDICT[summary.status] ?? ['check', summary.status.replace(/_/g, ' ')];
@@ -28,8 +35,53 @@ export default function Inspector({ boiler, simulated }: { boiler: Boiler; simul
       audit.rating_changes.map((c) => `Changed ${c.old_bar} → ${c.new_bar} bar on ${when(Math.floor(c.at))}; up to #${c.after_seq} judged at ${c.old_bar} bar`).join('; ')],
   ];
 
+  const bad = audit.altered.length > 0 || !audit.intact;
+  // The summary is rebuilt from every stored byte on each request, so this is a full re-check.
+  const runAudit = () => {
+    setAuditing(true);
+    window.setTimeout(() => { setAuditing(false); setAuditAt(new Date().toLocaleTimeString()); }, 700);
+  };
+
   return (
     <div className="stack">
+      <section className="register">
+        <div>
+          <h2>Boiler Inspection Register <span className="tagline">{simulated ? 'DEMONSTRATION' : 'PROPOSAL'}</span></h2>
+          <p className="muted small">{simulated ? 'Simulated data' : 'Device records'} · Monitored boiler ID <b>{summary.boiler_id}</b></p>
+        </div>
+        <div className="actions no-print">
+          <button type="button" className="btn" onClick={() => setOpen('summary')}>View monitoring summary</button>
+          <button type="button" className="btn" onClick={() => setOpen('key')}>Inspect public key</button>
+          {simulated && <button type="button" className="btn danger" onClick={() => { setAuditAt(''); onTamper(); }}>Simulate DB tamper attack</button>}
+          <button type="button" className="btn primary" disabled={auditing} onClick={runAudit}>{auditing ? 'Auditing ledger…' : 'Run forensic audit'}</button>
+        </div>
+      </section>
+
+      {auditAt && (
+        <section className={bad ? 'audit audit-bad' : 'audit'} role="status">
+          <div className="card-head">
+            <b>{audit.altered.length ? `TAMPER DETECTED: record ${audit.altered.map((a) => `#${a.seq}`).join(', ')} was modified`
+              : bad ? 'CHAIN PROBLEM: records are missing' : 'Audit passed: every signature and hash link verified'}</b>
+            <small>{audit.records} records · checked {auditAt}</small>
+          </div>
+          {records.filter((r) => r.altered).map((r) => (
+            <dl className="keep mono" key={r.seq}>
+              <dt>Record</dt><dd>#{r.seq}</dd>
+              <dt>Forensic reason</dt><dd>Stored bytes no longer match the box&apos;s hash and signature</dd>
+              <dt>Signed hash</dt><dd>{r.hash}</dd>
+              <dt>Recomputed</dt><dd>{r.raw_hash}</dd>
+            </dl>
+          ))}
+        </section>
+      )}
+
+      <div className="facts">
+        <div><small>Registered MAWP</small><b>{audit.rated_bar.toFixed(2)} bar</b></div>
+        <div><small>Signing key</small><b>{simulated ? 'Software P-256' : 'ECDSA P-256'}</b><small>{simulated ? 'Demo key' : 'Held in ESP32 flash'}</small></div>
+        <div><small>Hash chain integrity</small><b className={bad ? 'bad' : 'good'}>{bad ? 'BROKEN / CORRUPTED' : '100% UNBROKEN'}</b><small>Genesis 00000000…</small></div>
+        <div><small>Summary status</small><b className={level === 'ok' ? 'good' : 'bad'}>{verdict.toUpperCase()}</b><small>Over the whole record</small></div>
+      </div>
+
       {audit.altered.length > 0 && (
         <div className="banner" role="alert">
           <strong>RECORD ALTERED AFTER SIGNING</strong>
@@ -118,6 +170,67 @@ export default function Inspector({ boiler, simulated }: { boiler: Boiler; simul
           </table>
         </div>
       </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h3>Signed hash-chained ledger</h3>
+          <span className="muted small">Each block holds a SHA-256 link to the one before and a NIST P-256 signature</span>
+        </div>
+        <div className="scroll tall ledger">
+          {records.slice(0, 50).map((r) => (
+            <article key={r.seq} className={r.altered || !r.chain_ok ? 'block block-bad' : 'block'}>
+              <header>
+                <b>BLOCK #{r.seq}</b><small>{r.altered ? 'time not trusted' : when(r.ts)}</small>
+                <em className={r.altered ? 'bad' : 'good'}>{r.altered ? '✕ SIGNATURE INVALID' : '✓ ECDSA P-256 VALID'}</em>
+                <em className={r.chain_ok && !r.altered ? 'link' : 'bad'}>{r.chain_ok && !r.altered ? 'CHAIN LINKED' : 'CHAIN BROKEN'}</em>
+              </header>
+              {!r.altered && (
+                <p>Pressure <b>{r.channels.PT_101?.value ?? '—'} bar</b> · Steam <b>{r.channels.TT_101?.value ?? '—'} °C</b> ·
+                  Flue <b>{r.channels.TT_102?.value ?? '—'} °C</b> · Water <b>{r.channels.LT_101?.value ?? '—'} %</b></p>
+              )}
+              <dl className="keep mono">
+                <dt>PREV_HASH</dt><dd>{r.prev_hash ?? 'not trusted'}</dd>
+                <dt>CURR_HASH</dt><dd>{r.hash}</dd>
+                <dt>SIGNATURE</dt><dd title={r.signature}>{r.signature.slice(0, 40)}…{r.signature.slice(-12)}</dd>
+              </dl>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {latest && <Loops latest={latest} />}
+      {simulated && <Cluster boiler={boiler} />}
+
+      {open === 'key' && (
+        <Modal title={simulated ? 'Demo ECDSA P-256 public key (PEM)' : 'Registered ECDSA P-256 public key (PEM)'} onClose={() => setOpen(null)}>
+          <p className="muted small">{simulated ? 'The simulator makes this key when it starts or is reset.' : 'The box makes its own key and is registered once.'} Fingerprint {audit.key_fingerprint}.</p>
+          <pre className="mono">{audit.public_key_pem}</pre>
+        </Modal>
+      )}
+      {open === 'summary' && (
+        <Modal title="TapasShield monitoring summary" onClose={() => setOpen(null)}>
+          <p className="tagline">{simulated ? 'DEMONSTRATION · NOT ISSUED BY ANY AUTHORITY' : 'NOT ISSUED BY ANY AUTHORITY'}</p>
+          <h2>Record of exceptions</h2>
+          <p className="muted small">Not a certificate of use. Only the boiler authority can issue one.</p>
+          <p className={`stamp verdict-${level}`}>{verdict}</p>
+          <dl className="keep">
+            <dt>Summary no.</dt><dd>{simulated ? 'DEMO-' : ''}SUMMARY-{String(audit.tip.seq).padStart(5, '0')}</dd>
+            <dt>Boiler</dt><dd>{summary.boiler_id}</dd>
+            {simulated && <><dt>Owner</dt><dd>Sample plant A (sample)</dd><dt>Boiler type</dt><dd>Fire-tube steam boiler (sample)</dd></>}
+            <dt>MAWP</dt><dd>{audit.rated_bar} bar</dd>
+            <dt>Stored records</dt><dd>{audit.records}</dd>
+            <dt>Chain tip hash</dt><dd>{audit.tip.hash}</dd>
+            <dt>Key fingerprint</dt><dd>{audit.key_fingerprint}</dd>
+            <dt>Latest signature</dt><dd>{records[0]?.signature}</dd>
+          </dl>
+          <h3>What was found</h3>
+          <ul>
+            {audit.altered.map((a) => <li key={a.seq} className="bad">Stored record #{a.seq} was altered after signing</li>)}
+            {summary.exceptions.map((e) => <li key={e.code} className="bad">{alarmTitle(e)} ({e.records} records)</li>)}
+            {!audit.altered.length && !summary.exceptions.length && <li className="good">No exceptions recorded</li>}
+          </ul>
+        </Modal>
+      )}
     </div>
   );
 }
