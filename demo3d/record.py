@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 FW = REPO / "firmware/sim/build/out/fw.ino.merged.bin"
 QEMU = os.environ.get("QEMU", "qemu-system-xtensa")
-BOILER = "SIM-BOILER-01"
+BOILER = "BOILER-001"
 
 
 def ma(value, lo, hi):
@@ -98,7 +98,7 @@ class Run:
         self.pem = "\n".join(self.lines[a:b + 1]) + "\n"
         (self.dir / "device.pem").write_text(self.pem)
         self.send(f"@TIME {int(time.time())}")
-        subprocess.run([sys.executable, "-m", "backend.device", "register", BOILER, str(self.dir / "device.pem")],
+        subprocess.run([sys.executable, "-m", "backend.device", "register", BOILER, str(self.dir / "device.pem"), "15"],
                        cwd=REPO, env=self.env, check=True, capture_output=True)
         self.wait(lambda: self.get("latest")["latest"]["seq"] >= 2)
         time.sleep(1)

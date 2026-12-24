@@ -6,8 +6,8 @@ cd "$(dirname "$0")"
 rm -rf build/fw && mkdir -p build/fw
 : > build/fw/fw.ino
 cp sim.h ../include/record.h ../include/secrets.example.h build/fw/
-# the simulated unit has its own id
-sed -i 's/BOILER-001/SIM-BOILER-01/' build/fw/secrets.example.h
+# RATED_BAR=17.5 OUT=build/out-wrong ./build.sh builds a unit with a different rating
+sed "s/^#define RATED_BAR .*/#define RATED_BAR  ${RATED_BAR:-15.0}f/" ../include/secrets.example.h > build/fw/secrets.h
 sed -e 's|#include <WiFi.h>|#include "sim.h"|' -e '/#include <HTTPClient.h>/d' \
     -e '/#include <WiFiClientSecure.h>/d' -e '/#include <Wire.h>/d' ../src/main.cpp > build/fw/main.cpp
-arduino-cli compile -b esp32:esp32:esp32s3:FlashMode=dio --build-path build/out build/fw
+arduino-cli compile -b esp32:esp32:esp32s3:FlashMode=dio --build-path "${OUT:-build/out}" build/fw

@@ -8,10 +8,12 @@ REPO = SIM.parent.parent
 ROOT = SIM / "build"          # scratch: flash image, database, logs
 QEMU = os.environ.get("QEMU", "qemu-system-xtensa")
 URL = "http://127.0.0.1:8321"
-BOILER = "SIM-BOILER-01"
+BOILER = "BOILER-001"
+RATED = 15.0
 ENV = dict(os.environ, TAPASSHIELD_DB=str(ROOT / "simdata.db"))
 PY = sys.executable
 ROOT.mkdir(exist_ok=True)
+all_codes = set()
 results, log = [], open(ROOT / "run.log", "w")
 
 class Device:
@@ -37,6 +39,7 @@ class Device:
                     code = r.status_code
                 except httpx.HTTPError:
                     code = -1
+                all_codes.add(code)
                 self.posts.append((code, json.loads(body)["seq"]))
                 self.send(f"@CODE {code}")
     def power_off(self):
@@ -80,7 +83,7 @@ def main():
         time.sleep(5)
         check("unregistered device is refused (403)", any(c == 403 for c, _ in d.posts), f"codes {sorted({c for c,_ in d.posts})}")
         (ROOT / "device.pem").write_text(pem)
-        subprocess.run([PY, "-m", "backend.device", "register", BOILER, str(ROOT / "device.pem")], cwd=REPO, env=ENV, check=True)
+        subprocess.run([PY, "-m", "backend.device", "register", BOILER, str(ROOT / "device.pem"), str(RATED)], cwd=REPO, env=ENV, check=True)
         d.send(f"@TIME {int(time.time())}")
         ok = wait(lambda: latest()["seq"] >= 3, 45)
         v = latest(); vals = {k: c["value"] for k, c in v["channels"].items()}
@@ -109,6 +112,64 @@ def main():
         summ = get("summary")
         check("past breaches stay in the summary after readings return to normal",
               summ["status"] == "NEEDS_INSPECTION" and {"OVERPRESSURE", "LOW_WATER", "OPEN_LOOP"} <= {e["code"] for e in summ["exceptions"]}, summ["status"])
+
+        check("matching rating: no RATING_MISMATCH on any record", latest()["channels"] and
+              not any(a["code"] == "RATING_MISMATCH" for r in get("records")["records"] for a in r["alarms"]))
+        again = subprocess.run([sys.executable, "-m", "backend.device", "register", BOILER, str(ROOT / "device.pem"), "17.5"],
+                               cwd=REPO, env=ENV, capture_output=True, text=True)
+        check("server refuses to change a registered rating", again.returncode != 0 and "different rated pressure" in again.stderr)
+
+        d.send(f"@MA 0 {MA(14.9,0,25)}"); d.send(f"@MA 1 {MA(200,0,350)}")
+        ok = wait(lambda: latest()["channels"]["PT_101"]["value"] > 14.8, 15)
+        check("14.9 bar on a 15 bar boiler raises nothing", ok and not latest()["alarms"], f"{sorted(codes(), key=str)}")
+        time.sleep(11)  # let a timed record pass so the next fault is recorded at once
+        s = fault("15.6 bar on a 15 bar boiler raises OVERPRESSURE", [f"@MA 0 {MA(15.6,0,25)}", f"@MA 1 {MA(203.6,0,350)}"],
+                  {("OVERPRESSURE", "PT_101")}, ["@MA 0 11.68", "@MA 1 12.777"])
+        check("15.6 bar raises only overpressure, value shown correctly",
+              {a["code"] for a in s["alarms"]} == {"OVERPRESSURE"} and abs(s["channels"]["PT_101"]["value"] - 15.6) < .02,
+              f"{s['channels']['PT_101']['value']} bar, {[a['code'] for a in s['alarms']]}")
+
+        def reflash(image):  # new program, same flash: key, counter and queue stay
+            image_bytes = (ROOT / image / "fw.ino.bin").read_bytes()
+            f = bytearray((ROOT / "flash.bin").read_bytes())
+            f[0x10000:0x10000 + len(image_bytes)] = image_bytes
+            (ROOT / "flash.bin").write_bytes(f)
+
+        before = latest()["seq"]
+        d.power_off(); reflash("out-wrong"); d = Device(); d.pubkey(); d.send(f"@TIME {int(time.time())}")
+        ok = wait(lambda: ("RATING_MISMATCH", None) in codes(), 40)
+        check("unit built with 17.5 bar, registered as 15: RATING_MISMATCH", ok and latest()["seq"] > before, f"{sorted(codes(), key=str)}")
+        time.sleep(11)
+        fault("with the wrong rating on the unit, 15.6 bar is still OVERPRESSURE on the server",
+              [f"@MA 0 {MA(15.6,0,25)}", f"@MA 1 {MA(203.6,0,350)}"], {("OVERPRESSURE", "PT_101"), ("RATING_MISMATCH", None)}, [])
+        d.send("@MA 0 11.68"); d.send("@MA 1 12.777")
+        d.power_off(); reflash("out"); d = Device(); d.pubkey(); d.send(f"@TIME {int(time.time())}")
+        ok = wait(lambda: latest()["seq"] > before and not latest()["alarms"], 40)
+        check("correct rating restored: live alarm clears", ok, f"{sorted(codes(), key=str)}")
+        summ = get("summary")
+        check("the mismatch stays in the summary", "RATING_MISMATCH" in {e["code"] for e in summ["exceptions"]} and summ["status"] == "NEEDS_INSPECTION")
+
+        d.send("@CHIP 0 0"); d.send("@CHIP 1 0")
+        ok = wait(lambda: all(c["state"] == "no_data" for c in latest()["channels"].values()), 25)
+        check("both ADCs missing: record with all seven values null is accepted", ok)
+        d.send("@CHIP 0 1"); d.send("@CHIP 1 1"); time.sleep(11)
+        for i in range(7): d.send(f"@MA {i} 40")   # saturates the converter
+        ok = wait(lambda: all(c["state"] == "over_range" for c in latest()["channels"].values()), 25)
+        check("every input at converter full scale is accepted", ok, f"{latest()['channels']['PT_101']['ma']} mA")
+        for i, v in enumerate((11.68, 12.777, 11.168, 15.2, 10.72, 14.4, 6.688)): d.send(f"@MA {i} {v}")
+        wait(lambda: not latest()["alarms"], 25)
+
+        start = latest()["seq"]
+        d.send("@NET 0"); time.sleep(12)
+        d.send("@MA 0 0"); time.sleep(12); d.send(f"@MA 0 {MA(15.6,0,25)}"); d.send(f"@MA 1 {MA(203.6,0,350)}"); time.sleep(12)
+        d.send("@MA 0 11.68"); d.send("@MA 1 12.777"); d.send("@TAMPER 1"); time.sleep(12)
+        d.send("@CHIP 1 0"); time.sleep(12); d.send("@CHIP 1 1"); d.send("@TAMPER 0"); time.sleep(12)
+        d.send("@NET 1")
+        ok = wait(lambda: latest()["seq"] >= start + 7 and not latest()["alarms"], 60)
+        late = {(a["code"], a["channel"]) for r in get("records")["records"] if r["seq"] > start for a in r["alarms"]}
+        check("cut wire, 15.6 bar, tamper and missing ADC recorded offline all arrive late",
+              ok and {("OPEN_LOOP", "PT_101"), ("OVERPRESSURE", "PT_101"), ("ENCLOSURE_TAMPER", None), ("NO_DATA", "LT_101")} <= late
+              and get("summary")["audit"]["intact"], f"{sorted(late, key=str)}")
 
         def catch_up(start, timeout=60):
             made = lambda: max(json.loads(l)["seq"] for l in d.lines if l.startswith('{"boiler_id"'))
@@ -145,6 +206,13 @@ def main():
         a = get("summary")["audit"]
         seqs = [r["seq"] for r in get("records")["records"]]
         check("records queued during an outage survive a power cut", ok and a["intact"] and set(range(before, made + 1)) <= set(seqs), f"queued up to {made}, server now {latest()['seq']}; gaps {a['gaps']}")
+        a = get("summary")["audit"]
+        check("no altered records, gaps, removals or unexplained silences", a["intact"] and not a["silences"], f"silences {a['silences']}")
+        refused = [l for l in (ROOT / "run.log").read_text().splitlines() if "upload failed" in l and "(403)" not in l and "(-" not in l]
+        accepted = {r["seq"] for r in get("records")["records"]}
+        made_all = {json.loads(l.split(" ", 1)[1])["seq"] for l in (ROOT / "run.log").read_text().splitlines() if l.split(" ", 1)[-1].startswith('{"boiler_id"') and l.endswith("}}")}
+        check("the server refused no record the firmware made", all_codes - {-1} <= {200, 403} and not refused and made_all <= accepted,
+              f"post codes {sorted(all_codes)}, {len(made_all)} made, missing {sorted(made_all - accepted)}")
         rec = sorted(get("records")["records"], key=lambda r: r["seq"])
         zero = [r["seq"] for r in rec if r["ts"] == 0]
         print(f"records {len(rec)}, records with no timestamp {zero}, post codes {sorted({c for c,_ in d.posts})}")
