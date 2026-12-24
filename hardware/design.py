@@ -70,8 +70,8 @@ part("PS1", "Converter_DCDC:R-78HB3.3-0.5", "R-78HB3.3-0.5",
      "RECOM, 9-72 V in, 3.3 V 0.5 A out")
 c("C2", "22uF 10V", "+3V3", (86, 27, 90), "X5R", C0805)
 c("C3", "100nF", "+3V3", (90, 27, 90))
-part("F2", "Device:Polyfuse", "0.2A 60V PTC", "Fuse:Fuse_1812_4532Metric", {1: "+24V_PROT", 2: "+24V_LOOP"},
-     (62, 19, 180), "Bourns MF-MSMF020/60, loop supply")
+part("F2", "Device:Polyfuse", "0.3A 60V PTC", "Fuse:Fuse_1812_4532Metric", {1: "+24V_PROT", 2: "+24V_LOOP"},
+     (62, 19, 180), "Bourns MF-MSMF030/60X, loop supply")
 
 # Seven 4-20 mA inputs
 for i, s in enumerate(CHANNELS):
@@ -124,7 +124,7 @@ part("U5", "Power_Protection:USBLC6-2SC6", "USBLC6-2SC6", "Package_TO_SOT_SMD:SO
 
 # Tamper switch and lamps
 part("J10", "Connector:Screw_Terminal_01x02", "TAMPER SW", TB2, {1: "TAMPER_EXT", 2: "GND"}, (141, 100, 90),
-     "Lid switch: closed to 0V means tampered")
+     "Lid switch: closed to 0V while shut; open means tampered")
 r("R18", "1k", "TAMPER_EXT", "TAMPER", (130, 95, 0))
 c("C17", "100nF", "TAMPER", (125, 95, 90))
 for ref_r, ref_d, net, colour, x in (("R19", "D17", "LED_OK", "GREEN", 104), ("R20", "D18", "LED_ALARM", "RED", 112)):

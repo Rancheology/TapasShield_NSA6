@@ -26,7 +26,7 @@ def test_iapws_saturation_physics():
     """
     Test 1: Real IAPWS-IF97 thermodynamics.
     Verifies that at 12.0 bar absolute (1.2 MPa), T_sat is ~187.96 °C and h_fg is accurate.
-    Verifies stack temperature calculation under clean and scaled tube conditions.
+    Verifies stack temperature calculation under clean tube conditions.
     """
     p_bar = 12.0
     sat = BoilerDigitalTwin.calculate_saturation_properties(p_bar)
@@ -40,13 +40,6 @@ def test_iapws_saturation_physics():
     state = twin.step()
     t_sat = state["t_sat_c"]
     assert abs(state["stack_temp_c"] - (t_sat + 32.0)) < 1.0
-
-    # Verify scaled tube stack temp: T_stack = T_sat + 32.0 + 38.5 * d_scale
-    twin.scale_thickness_mm = 1.0
-    state_scaled = twin.step()
-    expected_stack = t_sat + 32.0 + 38.5 * 1.0
-    assert abs(state_scaled["stack_temp_c"] - expected_stack) < 1.5
-
 
 def test_4_20ma_conversion_and_adc_quantization():
     """

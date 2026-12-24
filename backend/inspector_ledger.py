@@ -64,7 +64,7 @@ class LedgerBlock:
 
 class InspectorLedger:
     """
-    Government Inspector Immutable Ledger Registry.
+    In-memory ledger of the simulator's records.
     Guarantees non-repudiation and detects data tampering at rest or in transit.
     """
 
@@ -237,7 +237,7 @@ class InspectorLedger:
         """
         Simulates an unauthorized database insider attack:
         Modifies a historical record's pressure from 15.6 bar to 11.5 bar (or target)
-        without having the ATECC608B private key to sign the modification.
+        without having the private key to sign the modification.
         """
         if not self.blocks:
             return {"success": False, "message": "Ledger is empty, cannot tamper."}
@@ -306,7 +306,7 @@ class InspectorLedger:
         seq_count = len(self.blocks)
 
         pub_key_pem = edge_node.get_public_key_pem() if edge_node else ""
-        pub_key_fp = hashlib.sha256(pub_key_pem.encode("utf-8")).hexdigest()[:16].upper() if pub_key_pem else "ATECC608B-HW-ROOT"
+        pub_key_fp = hashlib.sha256(pub_key_pem.encode("utf-8")).hexdigest()[:16].upper() if pub_key_pem else "NO-KEY"
 
         now_iso = datetime.now(timezone.utc).isoformat()
 
@@ -318,8 +318,6 @@ class InspectorLedger:
             "automated_renewal_eligible": is_approved,
             "boiler_registration_id": "DEMO-BOILER-01",
             "owner_msme_name": "Sample plant A",
-            "state_directorate": "Directorate of Boilers, Govt. of Tamil Nadu",
-            "central_oversight": "Central Boilers Board (CBB) / DPIIT, Ministry of Commerce & Industry",
             "location": "Sample location",
             "boiler_rating": {
                 "type": "Industrial Fire-Tube Steam Boiler",
@@ -360,7 +358,7 @@ class InspectorLedger:
     def get_national_registry(self, live_telemetry=None, live_diagnostics=None, live_crypto=None) -> Dict[str, Any]:
         """
         Returns a sample multi-boiler table (only the first row is the simulator)
-        for DPIIT and Central Boilers Board oversight.
+        
         """
         pressure = 12.0
         stack_temp = 248.5
@@ -473,8 +471,7 @@ class InspectorLedger:
 
         return {
             "registry_title": "Boiler Monitoring Grid (demonstration)",
-            "oversight_authority": "Central Boilers Board (DPIIT, Ministry of Commerce & Industry)",
-            "statutory_mandate": "None. Proposed register; other clusters are sample data.",
+            "note": "None. Proposed register; other clusters are sample data.",
             "summary": {
                 "total_registered_clusters": 5,
                 "active_states": ["Tamil Nadu", "Gujarat", "Maharashtra", "Punjab"],

@@ -224,7 +224,7 @@
 (global_label "GND" (shape passive) (at 340.36 135.89 270) (effects (font (size 1.0 1.0)) (justify right)) (uuid "75097b1d-de97-5868-be73-60afed75c79d"))
 (symbol (lib_id "Device:Polyfuse") (at 386.08 132.08 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "100f2b23-de36-5541-ab19-8895cbe29f08")
   (property "Reference" "F2" (at 386.08 124.46000000000001 0) (effects (font (size 1.27 1.27))))
-  (property "Value" "0.2A 60V PTC" (at 386.08 139.70000000000002 0) (effects (font (size 1.27 1.27))))
+  (property "Value" "0.3A 60V PTC" (at 386.08 139.70000000000002 0) (effects (font (size 1.27 1.27))))
   (property "Footprint" "Fuse:Fuse_1812_4532Metric" (at 386.08 132.08 0) (hide yes) (effects (font (size 1.27 1.27))))
   (instances (project "tapasshield_edge" (path "/790e9775-5ba2-55e3-af25-344d74a744d4" (reference "F2") (unit 1)))))
 (global_label "+24V_PROT" (shape passive) (at 386.08 128.27 90) (effects (font (size 1.0 1.0)) (justify left)) (uuid "5dce5623-cb3d-53d1-b44f-f35d510166d2"))

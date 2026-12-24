@@ -36,7 +36,7 @@ class EdgeNode:
         self.seq_no = 0
         self.prev_hash = self.GENESIS_HASH
 
-        # Provision real NIST P-256 (secp256r1) Keypair (mimics ATECC608B Slot 0)
+        # Provision real NIST P-256 (secp256r1) Keypair (software key)
         if private_key is None:
             self._private_key = ec.generate_private_key(ec.SECP256R1())
         else:
@@ -123,7 +123,6 @@ class EdgeNode:
         measured_water_level = measured("LT_101", "drum_water_level_pct", lt101_rec)
         measured_tds = measured("AT_101", "tds_ppm", at101_rec)
         measured_ph = raw_data.get("ph_level", 0.0)  # simulator only: no pH input on the board
-        scale_thickness = raw_data.get("scale_thickness_mm", 0.0)
         co2_pct = raw_data.get("co2_pct", 12.5)
         o2_pct = measured("AT_102", "o2_pct", at102_rec) if "AT_102" in adc_counts else raw_data.get("o2_pct", 4.2)
 
@@ -160,7 +159,7 @@ class EdgeNode:
 
         # 4. Hardware Security Check 3: Limit Check (MAWP & Low Water)
         if (measured_pressure > 15.0) or (measured_water_level < 25.0):
-            safety_violation = "IBR_CRITICAL_VIOLATION"
+            safety_violation = "CRITICAL_LIMIT_VIOLATION"
         else:
             safety_violation = "NORMAL"
 
@@ -179,7 +178,6 @@ class EdgeNode:
             "ph_level": round(measured_ph, 2),
             "co2_pct": round(co2_pct, 2),
             "o2_pct": round(o2_pct, 2),
-            "scale_thickness_mm": round(scale_thickness, 3),
             "loop_currents_ma": {k: round(v, 4) for k, v in loop_currents.items()},
             "adc_counts": adc_counts,
             "tamper_status": tamper_status,
@@ -218,7 +216,7 @@ class EdgeNode:
         return packet
 
     def sign_canonical_payload(self, payload: Dict[str, Any]) -> str:
-        """Signs any dictionary payload using RFC 8785 canonical JSON and the ATECC608B private key."""
+        """Signs any dictionary payload using RFC 8785 canonical JSON and the simulator's software key."""
         canonical_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         signature_der = self._private_key.sign(
             canonical_bytes,

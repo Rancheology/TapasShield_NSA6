@@ -18,6 +18,9 @@ inline float countsToMa(int16_t raw) {
 inline bool loopOk(float ma) { return !isnan(ma) && ma >= 3.6f && ma <= 21.0f; }
 inline float maToValue(float ma, float lo, float hi) { return lo + (ma - 4.0f) / 16.0f * (hi - lo); }
 
+// The lid switch holds the pin at 0V while shut, so an open lid, a cut wire or a loose plug all read high.
+inline bool isTampered(int pinLevel) { return pinLevel != 0; }
+
 // Bit per problem. Drives the red LED and forces an immediate record when it changes.
 inline unsigned faultBits(const float ma[CHANNELS], bool tamper, float ratedBar) {
     unsigned bits = 0;

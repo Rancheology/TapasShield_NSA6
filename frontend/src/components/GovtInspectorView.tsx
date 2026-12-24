@@ -96,7 +96,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
 
   const isVerified = cryptoState?.signature_valid && cryptoState?.hash_chain_valid;
   const isTampered = cryptoState?.hash_chain_valid === false || (auditReport && !auditReport.chain_valid) ||
-    nationalRegistry?.nodes?.[0]?.crypto_chain_status === 'TAMPER_BREACH';
+    nationalRegistry?.boilers?.[0]?.crypto_chain_status === 'TAMPER_BREACH';
   const isRevoked = certificateData?.eodb_green_channel_status === 'REVOKED_STATUTORY_BREACH' || isTampered;
 
   return (

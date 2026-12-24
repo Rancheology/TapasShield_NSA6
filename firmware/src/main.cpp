@@ -241,7 +241,7 @@ void loop() {
 
     float ma[CHANNELS];
     for (int i = 0; i < CHANNELS; i++) ma[i] = readMa(ADC_ADDR[i / 4], i % 4);
-    bool tamper = digitalRead(PIN_TAMPER) == LOW;
+    bool tamper = isTampered(digitalRead(PIN_TAMPER));
 
     unsigned faults = faultBits(ma, tamper, RATED_BAR);
     digitalWrite(PIN_LED_OK, faults ? LOW : HIGH);

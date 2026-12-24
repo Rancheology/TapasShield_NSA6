@@ -125,6 +125,11 @@ export default function LiveDeviceView() {
           <div className={`font-bold ${summary.status === 'NO_EXCEPTIONS_RECORDED' ? 'text-emerald-400' : 'text-red-400'}`}>
             {summary.status.replace(/_/g, ' ')}
           </div>
+          {summary.silent_since && (
+            <div role="alert" className="text-lg font-bold text-red-400">
+              No data is arriving. Nothing received since {measured(Math.floor(summary.silent_since))}.
+            </div>
+          )}
           <div className="text-base">
             {summary.audit.records} stored records.{' '}
             {summary.audit.altered.length

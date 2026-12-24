@@ -344,13 +344,18 @@ class DeviceStore:
                                                  "first_seq": r["seq"], "first_ts": p["ts"]})
                 c["records"] += 1
                 c["last_seq"], c["last_ts"] = r["seq"], p["ts"]
+        newest = self._rows(boiler_id, 1)
+        # A box that has gone quiet must not keep reading as fine.
+        silent_since = newest[0]["received_at"] if newest and time.time() - newest[0]["received_at"] >= OFFLINE_AFTER_S else None
         if not audit["records"] and not audit["newest_removed"]:
             status = "NO_DATA"
         elif counts or not audit["intact"] or audit["silences"]:
             status = "NEEDS_INSPECTION"
+        elif silent_since:
+            status = "NO_DATA_ARRIVING"
         else:
             status = "NO_EXCEPTIONS_RECORDED"
-        return {"boiler_id": boiler_id, "status": status, "exceptions": list(counts.values()), "audit": audit,
+        return {"boiler_id": boiler_id, "status": status, "silent_since": silent_since, "exceptions": list(counts.values()), "audit": audit,
                 "note": "Monitoring record to support an inspection. Not a statutory certificate."}
 
 

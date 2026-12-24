@@ -26,7 +26,16 @@ It fails if the electrical rules check, design rules check or schematic-to-board
 | J1 | 24 V DC input: pin 1 +, pin 2 − |
 | J2 to J8 | PT101, TT101, TT102, FT101, AT101, LT101, AT102. Each: +24V, IN, 0V |
 | J9 | USB-B, for flashing and the serial console. It does not power the board |
-| J10 | Lid tamper switch. Closed to 0V means tampered |
+| J10 | Lid tamper switch, wired to be **closed while the lid is shut**. Open means tampered, so a cut or unplugged wire raises the alarm. With no switch, link the two terminals |
+
+## Breadboard bench kit (ESP32-S3-DevKitC and ADS1115 modules)
+
+A shunt that comes loose on a breadboard puts close to 24 V on the ADC pin and can destroy it. On each input:
+
+- Put 10 kΩ between the top of the 150 Ω shunt and the ADS1115 pin.
+- Put a 3.6 V zener across the input (cathode to IN). Zeners of this voltage leak a little near 3 V, so compare the 20 mA reading with a meter and drop the zener if it reads low; the 10 kΩ stays.
+
+Link GPIO5 to GND if there is no lid switch. Use the DevKitC port marked **USB** (not UART) for the serial console, because the firmware is built with USB CDC on boot.
 
 ## The loop inputs are not isolated
 

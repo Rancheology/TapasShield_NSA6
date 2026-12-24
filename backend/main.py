@@ -47,7 +47,7 @@ async def broadcast_telemetry(data: Dict[str, Any]):
 
 
 def process_simulation_step() -> Dict[str, Any]:
-    """Executes a single end-to-end physics -> edge signing -> inspector ledger -> predictive diagnostics step."""
+    """Executes a single end-to-end physics -> edge signing -> inspector ledger -> efficiency figures step."""
     global latest_snapshot
     raw_state = twin.step()
     packet = edge_node.process_raw_telemetry(raw_state)
@@ -139,7 +139,7 @@ def get_current_status():
 
 @app.get("/api/public-key")
 def get_public_key():
-    """Returns the ATECC608B hardware public key in PEM format."""
+    """Returns the simulator's public key (a software key) in PEM format."""
     return {
         "boiler_id": edge_node.boiler_id,
         "algorithm": "ECDSA_NIST_P256",
@@ -151,9 +151,8 @@ def get_public_key():
 @app.post("/api/scenario/{scenario_id}")
 def trigger_scenario(scenario_id: int):
     """
-    Triggers one of the 5 NSA 6.0 test scenarios:
+    Triggers a simulator scenario:
     1: Normal Operation (12 bar)
-    2: Simulate Scale Buildup (100x Speed)
     3: Simulate MAWP Over-Pressure & Low-Water Emergency
     4: Simulate Sensor Wire Cut (0 mA)
     5: Simulate Resistor Spoof & DB Log Tamper Attack
@@ -162,10 +161,6 @@ def trigger_scenario(scenario_id: int):
         twin.reset_to_normal()
         process_simulation_step()
         return {"scenario": 1, "status": "RESET_NORMAL", "description": "Boiler returned to 12.0 bar steady state with clean tubes."}
-    elif scenario_id == 2:
-        twin.trigger_scale_buildup()
-        process_simulation_step()
-        return {"scenario": 2, "status": "SCALE_BUILDUP_ACTIVE", "description": "Waterside scale buildup accelerating (0.1 mm -> 1.8 mm+)."}
     elif scenario_id == 3:
         twin.trigger_overpressure_emergency()
         process_simulation_step()
@@ -186,7 +181,7 @@ def trigger_scenario(scenario_id: int):
             "db_tamper": tamper_result,
         }
     else:
-        raise HTTPException(status_code=400, detail="Invalid scenario ID (must be 1-5).")
+        raise HTTPException(status_code=400, detail="Invalid scenario ID (must be 1, 3, 4 or 5).")
 
 
 @app.post("/api/simulate/db-tamper")
@@ -198,7 +193,7 @@ def simulate_db_tamper():
 
 @app.get("/api/ledger")
 def get_ledger_records(count: int = 50):
-    """Returns recent blocks from the Government Inspector Ledger."""
+    """Returns recent blocks from the simulator ledger."""
     return {
         "total_blocks": len(inspector_ledger.blocks),
         "records": inspector_ledger.get_recent_blocks(count=count),
@@ -238,7 +233,7 @@ def get_eodb_certificate():
 
 @app.get("/api/predictive")
 def get_predictive_diagnostics():
-    """Returns current IS 8753 indirect efficiency, financial losses, and scale RUL."""
+    """Returns the simulated efficiency and water figures."""
     return latest_snapshot.get("diagnostics", {})
 
 

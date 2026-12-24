@@ -47,7 +47,7 @@ These records are marked `test_sender` so they cannot pass as a real device.
 ## Connect a device
 
 1. Copy `firmware/include/secrets.example.h` to `firmware/include/secrets.h` and fill in Wi-Fi, boiler id and server URL.
-2. `cd firmware`, then `pio run -t upload` and `pio device monitor`. On first boot the unit makes its key and prints the public key.
+2. `cd firmware`, then `pio run -t upload` and `pio device monitor` (on a DevKitC use the port marked **USB**, not UART). On first boot the unit makes its key and prints the public key.
 3. Save the public key to a file and register it on the server's computer: `python -m backend.device register BOILER-ID key.pem RATED_BAR`, where `RATED_BAR` is the boiler's rated pressure in bar gauge, the same number as in `secrets.h`. A device whose number differs raises `RATING_MISMATCH`. To correct a wrong rating run `python -m backend.device rerate BOILER-ID RATED_BAR`: it applies to records received from then on, older ones keep the old judgment, and the tab shows the old value, the new value and the time. A database from before ratings existed gives every boiler 15 bar, so check each one.
 4. Start the server so the device can reach it: `uvicorn backend.main:app --host 0.0.0.0 --port 8000`
 
@@ -62,7 +62,7 @@ If the unit's flash is erased it makes a new key and restarts its sequence, so r
 | 0x48 | PT-101 pressure, 0-25 bar | TT-101 steam temp, 0-350 °C | TT-102 flue temp, 0-500 °C | FT-101 flow, 0-5000 kg/h |
 | 0x49 | AT-101 TDS, 0-5000 ppm | LT-101 water level, 0-100 % | AT-102 flue O2, 0-25 % | spare |
 
-I2C: SDA GPIO8, SCL GPIO9. Tamper switch GPIO5, green LED GPIO6, red LED GPIO7. Each loop has a 150 ohm shunt. The inputs are not isolated: read [hardware/README.md](hardware/README.md) before wiring.
+I2C: SDA GPIO8, SCL GPIO9. Tamper switch GPIO5 to GND, closed while the lid is shut (link it if there is no switch), green LED GPIO6, red LED GPIO7. Each loop has a 150 ohm shunt. The inputs are not isolated: read [hardware/README.md](hardware/README.md) before wiring.
 
 ## What the record can and cannot show
 
