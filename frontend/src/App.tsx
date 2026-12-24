@@ -81,7 +81,7 @@ function Site({ view, setView, source, setSource }:
         <div className="wrap">
           <div className="brand">
             <span className="mark" aria-hidden="true">T</span>
-            <div><h1>TapasShield <span className="badge">NSA 6.0</span></h1><small>Signed boiler records to support inspection · Prototype, not a certified safety or government system</small></div>
+            <div><h1>TapasShield <span className="badge">NSA 6.0 entry</span></h1><small>Signed boiler records to support inspection · Prototype, not a certified safety or government system</small></div>
           </div>
           <nav className="views no-print" aria-label="Views">
             {(['owner', 'inspector'] as View[]).map((v) => (

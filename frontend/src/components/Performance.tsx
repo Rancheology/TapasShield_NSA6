@@ -18,14 +18,14 @@ export default function Performance({ records, latest, rated }: { records: Rec[]
     <>
       <div className="split even">
         <section className="card">
-          <h3>Efficiency estimate · IS 8753 indirect method</h3>
+          <h3>Efficiency estimate · from flue gas temperature</h3>
           <p className={eff !== null && eff < 82 ? 'big warn' : 'big good'}>{eff === null ? 'Unavailable' : `${eff.toFixed(1)}%`}</p>
           <dl className="keep">
-            <dt>Baseline</dt><dd>{BASELINE}%</dd>
+            <dt>Reference (assumed)</dt><dd>{BASELINE}%</dd>
             <dt>Difference</dt><dd>{eff === null ? '—' : `${(eff - BASELINE).toFixed(1)}%`}</dd>
             <dt>Dry flue gas loss</dt><dd>{flue == null ? '—' : `${dryLoss(flue).toFixed(1)}%`}</dd>
           </dl>
-          <p className="muted small">Estimated from flue gas temperature. CO₂ 12.5% and air at 30 °C are assumed, not measured.</p>
+          <p className="muted small">Estimated from flue gas temperature. A rough shortcut: CO₂ 12.5%, air at 30 °C, fixed other losses and the reference figure are assumed, not measured.</p>
         </section>
         <section className="card">
           <h3>Water quality and cycles of concentration</h3>
@@ -33,8 +33,8 @@ export default function Performance({ records, latest, rated }: { records: Rec[]
             <dt>Boiler drum TDS (AT-101)</dt><dd>{tds == null ? '—' : `${tds.toFixed(0)} ppm`}</dd>
             <dt>Feedwater TDS (assumed)</dt><dd>{FEEDWATER_TDS} ppm</dd>
             <dt>Cycles of concentration</dt><dd>{tds == null ? '—' : `${(tds / FEEDWATER_TDS).toFixed(2)}x`}</dd>
-            <dt>Blowdown status</dt>
-            <dd className={tds != null && tds > 3500 ? 'bad' : 'good'}>{tds == null ? '—' : tds > 3500 ? 'BLOWDOWN REQUIRED' : 'OPTIMAL'}</dd>
+            <dt>Blowdown (example limit 3500 ppm)</dt>
+            <dd className={tds != null && tds > 3500 ? 'bad' : 'good'}>{tds == null ? '—' : tds > 3500 ? 'ABOVE EXAMPLE LIMIT' : 'WITHIN EXAMPLE LIMIT'}</dd>
           </dl>
         </section>
       </div>

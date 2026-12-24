@@ -10,7 +10,7 @@ const WIRING: Record<string, [tap: string, span: string]> = {
 };
 
 const STATUS: Record<string, string> = {
-  ok: 'NORMAL LOOP', open_loop: 'LOOP CUT / OPEN', over_range: 'OVER RANGE', no_data: 'NO READING', not_fitted: 'NOT FITTED',
+  ok: 'LOOP OK', open_loop: 'LOOP CUT / OPEN', over_range: 'OVER RANGE', no_data: 'NO READING', not_fitted: 'NOT FITTED',
 };
 
 export default function Loops({ latest }: { latest: Rec }) {
