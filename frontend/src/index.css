@@ -85,7 +85,7 @@ main.wrap { padding-block: 18px; }
 .status-stop .lamp { animation: blink 0.9s steps(2, start) infinite; }
 @keyframes blink { to { opacity: 0.25; } }
 
-.mimic { display: block; width: 100%; min-width: 560px; height: auto; }
+.mimic { display: block; width: 100%; height: auto; }
 .mimic text, .gauge text, .trend text { fill: var(--ink); font-family: inherit; }
 .m-light { stop-color: var(--m-light); } .m-mid { stop-color: var(--m-mid); } .m-dark { stop-color: var(--m-dark); }
 .w-top { stop-color: var(--water); } .w-bottom { stop-color: var(--water-deep); }
@@ -133,6 +133,10 @@ main.wrap { padding-block: 18px; }
 .mimic .small-label { font-size: 11px; fill: var(--muted); text-anchor: middle; }
 .mimic .small-label.end { text-anchor: end; }
 
+.readings { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-block: 8px; }
+.readings li { border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; }
+.readings li.plate-bad { border: 2px solid var(--bad); }
+.readings small { display: block; color: var(--muted); }
 .gauge { width: min(300px, 100%); }
 .arc-ok, .arc-bad { fill: none; stroke-width: 16; }
 .arc-ok { stroke: var(--ok); } .arc-bad { stroke: var(--bad); }
