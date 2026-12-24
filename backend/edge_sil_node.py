@@ -31,7 +31,7 @@ class EdgeSILNode:
     ADC_FULL_SCALE_V = 4.096
     ADC_MAX_COUNTS = 32767
 
-    def __init__(self, boiler_id: str = "IBR-TN-VEL-2026-0891", private_key: Optional[ec.EllipticCurvePrivateKey] = None):
+    def __init__(self, boiler_id: str = "DEMO-BOILER-01", private_key: Optional[ec.EllipticCurvePrivateKey] = None):
         self.boiler_id = boiler_id
         self.seq_no = 0
         self.prev_hash = self.GENESIS_HASH

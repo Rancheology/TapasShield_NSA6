@@ -312,12 +312,12 @@ class InspectorLedger:
         now_iso = datetime.now(timezone.utc).isoformat()
 
         cert_data = {
-            "certificate_id": f"EODB-IBR-TN-2026-{seq_count:05d}",
+            "certificate_id": f"DEMO-SUMMARY-{seq_count:05d}",
             "statutory_standard": "Demonstration data. Not a statutory certificate.",
             "statutory_form": "Monitoring summary to support an inspection",
             "eodb_green_channel_status": status,
             "automated_renewal_eligible": is_approved,
-            "boiler_registration_id": "IBR-TN-VEL-2026-0891",
+            "boiler_registration_id": "DEMO-BOILER-01",
             "owner_msme_name": "Vellore Leather Synthetics & Tannery Cluster Pvt. Ltd.",
             "state_directorate": "Directorate of Boilers, Govt. of Tamil Nadu",
             "central_oversight": "Central Boilers Board (CBB) / DPIIT, Ministry of Commerce & Industry",
@@ -379,7 +379,7 @@ class InspectorLedger:
 
         nodes = [
             {
-                "registration_id": "IBR-TN-VEL-2026-0891",
+                "registration_id": "DEMO-BOILER-01",
                 "cluster_name": "Vellore Leather & Chemicals",
                 "state": "Tamil Nadu",
                 "state_code": "TN",
@@ -396,7 +396,7 @@ class InspectorLedger:
                 "total_verified_packets": len(self.blocks),
             },
             {
-                "registration_id": "IBR-TN-TPR-2026-0412",
+                "registration_id": "DEMO-BOILER-02",
                 "cluster_name": "Tiruppur Textile Dyeing Cluster",
                 "state": "Tamil Nadu",
                 "state_code": "TN",
@@ -414,7 +414,7 @@ class InspectorLedger:
                 "total_verified_packets": 14280,
             },
             {
-                "registration_id": "IBR-GJ-SRT-2026-1105",
+                "registration_id": "DEMO-BOILER-03",
                 "cluster_name": "Surat Chemical Processing Zone",
                 "state": "Gujarat",
                 "state_code": "GJ",
@@ -432,7 +432,7 @@ class InspectorLedger:
                 "total_verified_packets": 28940,
             },
             {
-                "registration_id": "IBR-MH-PUN-2026-0782",
+                "registration_id": "DEMO-BOILER-04",
                 "cluster_name": "Pune Auto Ancillary & Pharma",
                 "state": "Maharashtra",
                 "state_code": "MH",
@@ -450,7 +450,7 @@ class InspectorLedger:
                 "total_verified_packets": 19520,
             },
             {
-                "registration_id": "IBR-PB-LDH-2026-0319",
+                "registration_id": "DEMO-BOILER-05",
                 "cluster_name": "Ludhiana Heavy Engineering",
                 "state": "Punjab",
                 "state_code": "PB",

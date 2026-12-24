@@ -19,7 +19,6 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
   const waterLevel = telemetry?.drum_water_level_pct ?? 65.0;
   const tds = telemetry?.tds_ppm ?? 2100.0;
   const ph = telemetry?.ph_level ?? 9.8;
-  const scaleMm = telemetry?.scale_thickness_mm ?? 0.0;
   const tamperStatus = telemetry?.tamper_status ?? 'SECURE_VERIFIED';
   const safetyViolation = telemetry?.safety_violation ?? 'NORMAL';
 
@@ -32,13 +31,7 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
   const isWireCut = tamperStatus === 'CRITICAL_LOOP_OPEN_CIRCUIT';
   const isSpoofed = tamperStatus === 'SYNTHETIC_RESISTOR_SPOOF_DETECTED';
 
-  // Flame color calculation based on stack temp / efficiency
-  // Clean: intense blue flame (#3B82F6). Scaled/High flue loss: orange-red (#F97316 / #EF4444)
-  const flameHue = Math.max(15, Math.min(220, 210 - (scaleMm * 95)));
-  const flameColor = `hsl(${flameHue}, 90%, 55%)`;
-
-  // Scale stroke thickness visual (0mm = 0px, 2.0mm = 12px)
-  const scaleStrokeWidth = Math.min(14, scaleMm * 7);
+  const flameColor = 'hsl(210, 90%, 55%)';
 
   // Water level Y position in drum (drum height = 140px, top=120, bottom=260)
   // 100% water -> y=130, 0% water -> y=250
@@ -199,55 +192,13 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
             LOW-WATER CUTOFF LEVEL (25%)
           </text>
 
-          {/* ================= INTERNAL FIRE-TUBES & SCALE LAYER ================= */}
+          {/* ================= INTERNAL FIRE-TUBES ================= */}
           {/* Main Furnace Flue (Bottom Center) */}
           <rect x="250" y="280" width="500" height="60" rx="12" fill="#C4CFE1" stroke="#AAB8CC" strokeWidth="3" />
 
           {/* Upper Return Fire-Tubes (Pass 2 & 3) */}
           <rect x="260" y="240" width="480" height="18" rx="5" fill="#C4CFE1" stroke="#AAB8CC" strokeWidth="2" />
           <rect x="260" y="195" width="480" height="18" rx="5" fill="#C4CFE1" stroke="#AAB8CC" strokeWidth="2" />
-
-          {/* Dynamic Waterside CaCO3 Scale Coating on Tubes */}
-          {scaleMm > 0.05 && (
-            <g filter="url(#scaleGlow)">
-              {/* Scale Layer on Main Flue */}
-              <rect
-                x="248"
-                y="278"
-                width="504"
-                height="64"
-                rx="14"
-                fill="none"
-                stroke="#F59E0B"
-                strokeWidth={scaleStrokeWidth}
-                strokeOpacity={Math.min(0.9, 0.3 + scaleMm * 0.4)}
-                className="transition-all duration-500"
-              />
-              {/* Scale Layer on Upper Tubes */}
-              <rect
-                x="258"
-                y="238"
-                width="484"
-                height="22"
-                rx="7"
-                fill="none"
-                stroke="#F59E0B"
-                strokeWidth={Math.max(1, scaleStrokeWidth * 0.7)}
-                strokeOpacity={Math.min(0.85, 0.3 + scaleMm * 0.35)}
-              />
-              <rect
-                x="258"
-                y="193"
-                width="484"
-                height="22"
-                rx="7"
-                fill="none"
-                stroke="#F59E0B"
-                strokeWidth={Math.max(1, scaleStrokeWidth * 0.7)}
-                strokeOpacity={Math.min(0.85, 0.3 + scaleMm * 0.35)}
-              />
-            </g>
-          )}
 
           {/* ================= BURNER & FLAME ASSEMBLY ================= */}
           {/* Burner Housing (Left Flange) */}
@@ -329,14 +280,14 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
               height="50"
               rx="6"
               fill="#D5DDF0"
-              stroke={scaleMm > 1.0 ? '#EF4444' : scaleMm > 0.4 ? '#F59E0B' : '#74849B'}
+              stroke="#74849B"
               strokeWidth="1.5"
             />
             <text x="8" y="16" fill="#47566B" fontSize="10" fontFamily="monospace" fontWeight="bold">TT-102 STACK TEMP</text>
             <text x="8" y="34" fill="#0C141D" fontSize="15" fontFamily="monospace" fontWeight="bold">
               {stackTemp.toFixed(1)} <tspan fontSize="10" fill="#47566B">°C</tspan>
             </text>
-            <text x="8" y="45" fill={scaleMm > 0.4 ? '#F59E0B' : '#47566B'} fontSize="9" fontFamily="monospace">
+            <text x="8" y="45" fill="#47566B" fontSize="9" fontFamily="monospace">
               {(loopCurrents['TT_102'] ?? 11.04).toFixed(2)} mA | ΔT: +{(stackTemp - (rawPhysics?.t_sat_c ?? 187.96)).toFixed(1)}°C
             </text>
             {/* Lead line */}
@@ -391,21 +342,6 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
             </text>
           </g>
 
-          {/* Scale Thickness Floating Annotation */}
-          <g transform="translate(380, 400)">
-            <rect
-              width="240"
-              height="36"
-              rx="6"
-              fill="#E4E4E7"
-              stroke={scaleMm > 1.0 ? '#EF4444' : scaleMm > 0.3 ? '#F59E0B' : '#D5D5D8'}
-              strokeWidth="1.5"
-            />
-            <text x="12" y="22" fill="#18181B" fontSize="11" fontFamily="monospace">
-              CaCO₃ SCALE: <tspan fontWeight="bold" fill={scaleMm > 1.0 ? '#EF4444' : scaleMm > 0.3 ? '#F59E0B' : '#10B981'}>{scaleMm.toFixed(2)} mm</tspan>
-              <tspan fill="#85858E"> (ΔT: +{(stackTemp - (rawPhysics?.t_sat_c ?? 187.96)).toFixed(1)}°C)</tspan>
-            </text>
-          </g>
         </svg>
       </div>
     </div>

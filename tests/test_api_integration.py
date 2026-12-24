@@ -23,7 +23,7 @@ def test_api_status_endpoint(client):
     assert "raw_physics" in data
     assert "cryptography" in data
     assert "diagnostics" in data
-    assert data["telemetry"]["boiler_id"] == "IBR-TN-VEL-2026-0891"
+    assert data["telemetry"]["boiler_id"] == "DEMO-BOILER-01"
 
 
 def test_api_public_key_endpoint(client):
@@ -117,7 +117,7 @@ def test_api_eodb_endpoints(client):
     boilers = reg_data["boilers"]
     assert len(boilers) >= 5
     boiler_ids = [b["registration_id"] for b in boilers]
-    assert "IBR-TN-VEL-2026-0891" in boiler_ids
+    assert "DEMO-BOILER-01" in boiler_ids
     assert any("Tiruppur" in b["cluster_name"] for b in boilers)
     assert any("Surat" in b["cluster_name"] for b in boilers)
     assert any("Pune" in b["cluster_name"] for b in boilers)
@@ -128,7 +128,7 @@ def test_api_eodb_endpoints(client):
     cert_res = client.get("/api/eodb/certificate")
     assert cert_res.status_code == 200
     cert = cert_res.json()
-    assert cert["boiler_registration_id"] == "IBR-TN-VEL-2026-0891"
+    assert cert["boiler_registration_id"] == "DEMO-BOILER-01"
     assert "Tamil Nadu" in cert["state_directorate"]
     assert "Central Boilers Board" in cert["central_oversight"]
     assert "telemetry_verification_summary" in cert

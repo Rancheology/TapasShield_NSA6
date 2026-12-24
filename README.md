@@ -14,7 +14,7 @@ National Startup Awards 6.0, Student Innovator (18+).
 |------|-------|
 | Firmware (`firmware/`) | Reads two ADS1115 ADCs, signs with ECDSA P-256, keeps a sequence number and hash chain across reboots, buffers about 7 hours through outages, sends over Wi-Fi. **Compiles with `espressif32@8.0.0` (Arduino core 3.3.12). Not yet run on real hardware.** |
 | Server (`backend/device.py`) | Accepts records only from registered devices, verifies signatures, stores them in SQLite, flags gaps, reports alarms. Tested with a stand-in sender. |
-| Portal (`frontend/`) | **Live Device** tab shows stored device readings. A missing or open sensor shows as unavailable, never normal. Other tabs run on a simulator and are labelled demo mode. |
+| Portal (`frontend/`) | **Live Device** tab shows stored device readings. A missing or open sensor shows as unavailable, never normal. The simulator pages are named and labelled as a simulator. |
 | Circuit board (`hardware/`) | Schematic and layout for seven inputs pass the KiCad rules checks. **Not yet built or bench tested.** Loop inputs are not isolated. See `hardware/README.md`. |
 
 Not built yet: hardware key storage in the ATECC608B (the key is in ESP32 flash), a tested enclosure, any field trial.
@@ -48,7 +48,7 @@ These records are marked `test_sender` so they cannot pass as a real device.
 
 1. Copy `firmware/include/secrets.example.h` to `firmware/include/secrets.h` and fill in Wi-Fi, boiler id and server URL.
 2. `cd firmware`, then `pio run -t upload` and `pio device monitor`. On first boot the unit makes its key and prints the public key.
-3. Save the public key to a file and register it on the server's computer: `python -m backend.device register BOILER-ID key.pem RATED_BAR`, where `RATED_BAR` is the boiler's rated pressure in bar gauge, the same number as in `secrets.h`. A device whose number differs raises `RATING_MISMATCH`.
+3. Save the public key to a file and register it on the server's computer: `python -m backend.device register BOILER-ID key.pem RATED_BAR`, where `RATED_BAR` is the boiler's rated pressure in bar gauge, the same number as in `secrets.h`. A device whose number differs raises `RATING_MISMATCH`. To correct a wrong rating run `python -m backend.device rerate BOILER-ID RATED_BAR`: it applies to records received from then on, older ones keep the old judgment, and the tab shows the old value, the new value and the time. A database from before ratings existed gives every boiler 15 bar, so check each one.
 4. Start the server so the device can reach it: `uvicorn backend.main:app --host 0.0.0.0 --port 8000`
 
 `--host 0.0.0.0` exposes the portal to your whole network, and reading data needs no login. Use it on a network you trust. Plain `http://` is for bench tests; use `https://` with the server's CA certificate otherwise.
@@ -85,4 +85,4 @@ cd frontend && npm run build
 cd firmware && pio run
 ```
 
-The savings figures in the portal and deck come from a model (`backend/predictive_engine.py`), not from a measured plant.
+The efficiency figure on the simulator pages comes from a model (`backend/predictive_engine.py`), not from a measured plant.

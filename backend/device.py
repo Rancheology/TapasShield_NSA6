@@ -8,11 +8,13 @@ values and alarms.
 Register a device once, with the public key it prints on its serial port and the boiler's
 rated pressure in bar gauge (the same number as RATED_BAR in the firmware's secrets.h):
     python -m backend.device register BOILER-ID device_public.pem RATED_BAR
+
+Correct a wrong rating (applies to records received from now on; the change is kept and shown):
+    python -m backend.device rerate BOILER-ID RATED_BAR
 """
 
 import hashlib
 import json
-import math
 import os
 import sqlite3
 import sys
@@ -36,7 +38,7 @@ LOW_WATER_PCT = 25.0
 OFFLINE_AFTER_S = 60
 RECORD_EVERY_S = 10  # firmware RECORD_MS
 SILENCE_S = 60       # device time missing from the record for this much longer than expected is a gap
-DEMO_IDS = {"IBR-TN-VEL-2026-0891"}  # the simulator's boiler; a real device may not borrow its demo certificate
+DEMO_IDS = {"DEMO-BOILER-01"}  # the simulator's boiler; a real device may not borrow its demo certificate
 
 # key -> (label, value at 4 mA, value at 20 mA, unit); must match firmware/include/record.h
 CHANNELS = {
@@ -105,15 +107,22 @@ def analyse(payload: dict, rated: float = DEFAULT_RATED_BAR) -> dict:
 
 
 def _canonical_checks(raw: str) -> dict:
+    """Every value must have its expected type and range; anything a page could echo is pinned down."""
+    def number(v, lo, hi, kinds=(int, float)):  # type() so that true/false are not numbers; rejects NaN too
+        return type(v) in kinds and lo <= v < hi
     try:
         p = json.loads(raw)
-        assert isinstance(p["boiler_id"], str) and isinstance(p["seq"], int) and p["seq"] >= 1
-        assert isinstance(p["prev_hash"], str) and len(p["prev_hash"]) == 64
-        assert isinstance(p["ts"], int) and isinstance(p["ma"], dict)
-        assert isinstance(p.get("rated_bar", 1.0), (int, float))
-        for v in p["ma"].values():
-            assert v is None or (isinstance(v, (int, float)) and math.isfinite(v))
-    except (ValueError, KeyError, TypeError, AssertionError):
+        assert set(p) <= {"boiler_id", "seq", "prev_hash", "ts", "ma", "tamper_switch", "rated_bar", "source"}
+        assert type(p["boiler_id"]) is str and p["boiler_id"].encode()
+        assert type(p["prev_hash"]) is str and len(p["prev_hash"]) == 64
+        assert number(p["seq"], 1, 2**53, (int,)) and number(p["ts"], 0, 2**33, (int,))
+        assert type(p.get("tamper_switch", False)) is bool
+        assert p.get("source", "test_sender") == "test_sender"  # firmware sends none
+        rated = p.get("rated_bar", 1.0)
+        assert number(rated, 0, CHANNELS["PT_101"][2]) and rated > 0
+        assert type(p["ma"]) is dict and set(p["ma"]) <= set(CHANNELS)
+        assert all(v is None or number(v, -1000, 1000) for v in p["ma"].values())
+    except (ValueError, KeyError, TypeError, AssertionError, RecursionError):
         raise Rejected(422, "malformed record")
     return p
 
@@ -136,6 +145,8 @@ class DeviceStore:
                 boiler_id TEXT, seq INTEGER, raw TEXT, signature TEXT, hash TEXT,
                 chain_ok INTEGER, received_at REAL, PRIMARY KEY (boiler_id, seq));
             CREATE TABLE IF NOT EXISTS tips (boiler_id TEXT PRIMARY KEY, seq INTEGER, hash TEXT);
+            CREATE TABLE IF NOT EXISTS rating_changes (
+                boiler_id TEXT, after_seq INTEGER, old_bar REAL, new_bar REAL, at REAL);
             """
         )
         if "rated_bar" not in [c["name"] for c in self.db.execute("PRAGMA table_info(devices)")]:
@@ -156,7 +167,7 @@ class DeviceStore:
                 raise ValueError("this boiler id already has a different key; use a new id")
             if old and old["rated_bar"] != rated:
                 # Changing it would re-judge the stored history and could hide past violations.
-                raise ValueError("this boiler id already has a different rated pressure; use a new id")
+                raise ValueError("this boiler id already has a different rated pressure; use rerate")
             self.db.execute("INSERT OR IGNORE INTO devices (boiler_id, public_key, rated_bar) VALUES (?,?,?)",
                             (boiler_id, pem, rated))
 
@@ -169,6 +180,32 @@ class DeviceStore:
         with self.lock:
             row = self.db.execute("SELECT public_key FROM devices WHERE boiler_id=?", (boiler_id,)).fetchone()
         return row["public_key"] if row else None
+
+    def rerate(self, boiler_id: str, rated: float) -> None:
+        """Correct a rating. Stored records keep the rating they were judged by."""
+        if not 0 < rated < CHANNELS["PT_101"][2]:
+            raise ValueError("rated pressure must be between 0 and 25 bar")
+        with self.lock, self.db:
+            if self._pem(boiler_id) is None:
+                raise ValueError("unknown boiler id")
+            old = self.rated(boiler_id)
+            if old == rated:
+                return
+            last = self.db.execute("SELECT seq FROM tips WHERE boiler_id=?", (boiler_id,)).fetchone()
+            self.db.execute("INSERT INTO rating_changes VALUES (?,?,?,?,?)",
+                            (boiler_id, last["seq"] if last else 0, old, rated, time.time()))
+            self.db.execute("UPDATE devices SET rated_bar=? WHERE boiler_id=?", (rated, boiler_id))
+
+    def rating_changes(self, boiler_id: str) -> list:
+        with self.lock:
+            rows = self.db.execute("SELECT after_seq, old_bar, new_bar, at FROM rating_changes "
+                                   "WHERE boiler_id=? ORDER BY rowid", (boiler_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def _rating_by_seq(self, boiler_id: str):
+        """The rating each record is judged by: the one in force when it arrived."""
+        current, changes = self.rated(boiler_id), self.rating_changes(boiler_id)
+        return lambda seq: next((c["old_bar"] for c in changes if seq <= c["after_seq"]), current)
 
     def rated(self, boiler_id: str) -> float:
         with self.lock:
@@ -251,14 +288,14 @@ class DeviceStore:
         return {**view, "altered": False, "ts": p["ts"], "source": p.get("source", "device"), **analysis}
 
     def records(self, boiler_id: str, limit: int = 50) -> list:
-        pem, rated = self._pem(boiler_id), self.rated(boiler_id)
-        return [self._view(pem, rated, r) for r in self._rows(boiler_id, max(1, min(limit, 500)))]
+        pem, rated = self._pem(boiler_id), self._rating_by_seq(boiler_id)
+        return [self._view(pem, rated(r["seq"]), r) for r in self._rows(boiler_id, max(1, min(limit, 500)))]
 
     def latest(self, boiler_id: str):
         rows = self._rows(boiler_id, 1)
         if not rows:
             return None
-        view = self._view(self._pem(boiler_id), self.rated(boiler_id), rows[0])
+        view = self._view(self._pem(boiler_id), self._rating_by_seq(boiler_id)(rows[0]["seq"]), rows[0])
         view["online"] = time.time() - view["received_at"] < OFFLINE_AFTER_S
         return view
 
@@ -267,11 +304,11 @@ class DeviceStore:
         with self.lock:
             rows = list(reversed(self._rows(boiler_id)))
             tip = self.db.execute("SELECT seq, hash FROM tips WHERE boiler_id=?", (boiler_id,)).fetchone()
-            pem, rated = self._pem(boiler_id), self.rated(boiler_id)
+            pem, rated = self._pem(boiler_id), self._rating_by_seq(boiler_id)
         problems, gaps, silences, prev = [], [], [], (0, GENESIS)
         timed = None  # (seq, ts) of the last record that knew the time
         for r in rows:
-            checked = self._check(pem, rated, r)
+            checked = self._check(pem, rated(r["seq"]), r)
             if checked is None:
                 problems.append({"seq": r["seq"], "reason": "stored record does not match its hash or signature"})
             else:
@@ -289,7 +326,7 @@ class DeviceStore:
         removed = tip["seq"] - prev[0] if tip and tip["seq"] > prev[0] else 0
         return {"records": len(rows), "intact": not (problems or gaps or removed), "altered": problems,
                 "gaps": gaps, "silences": silences, "newest_removed": removed,
-                "rated_bar": rated, "tip": {"seq": prev[0], "hash": prev[1]},
+                "rated_bar": self.rated(boiler_id), "rating_changes": self.rating_changes(boiler_id), "tip": {"seq": prev[0], "hash": prev[1]},
                 "key_fingerprint": hashlib.sha256("".join(pem.split()).encode()).hexdigest()[:16] if pem else None}
 
     def summary(self, boiler_id: str) -> dict:
@@ -297,17 +334,17 @@ class DeviceStore:
         audit = self.audit(boiler_id)
         altered = {a["seq"] for a in audit["altered"]}
         counts = {}
-        pem, rated = self._pem(boiler_id), self.rated(boiler_id)
+        pem, rated = self._pem(boiler_id), self._rating_by_seq(boiler_id)
         for r in reversed(self._rows(boiler_id)):
             if r["seq"] in altered:
                 continue
-            p, analysis = self._check(pem, rated, r)
+            p, analysis = self._check(pem, rated(r["seq"]), r)
             for a in analysis["alarms"]:
                 c = counts.setdefault(a["code"], {"code": a["code"], "safety": a["safety"], "records": 0,
                                                  "first_seq": r["seq"], "first_ts": p["ts"]})
                 c["records"] += 1
                 c["last_seq"], c["last_ts"] = r["seq"], p["ts"]
-        if not audit["records"]:
+        if not audit["records"] and not audit["newest_removed"]:
             status = "NO_DATA"
         elif counts or not audit["intact"] or audit["silences"]:
             status = "NEEDS_INSPECTION"
@@ -368,7 +405,11 @@ def summary(boiler_id: str):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 5 or sys.argv[1] != "register":
+    if len(sys.argv) == 5 and sys.argv[1] == "register":
+        DeviceStore().register(sys.argv[2], Path(sys.argv[3]).read_text(), float(sys.argv[4]))
+        print(f"Registered {sys.argv[2]} in {DB_PATH}")
+    elif len(sys.argv) == 4 and sys.argv[1] == "rerate":
+        DeviceStore().rerate(sys.argv[2], float(sys.argv[3]))
+        print(f"{sys.argv[2]} is now rated {sys.argv[3]} bar for new records")
+    else:
         sys.exit(__doc__)
-    DeviceStore().register(sys.argv[2], Path(sys.argv[3]).read_text(), float(sys.argv[4]))
-    print(f"Registered {sys.argv[2]} in {DB_PATH}")

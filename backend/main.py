@@ -19,8 +19,8 @@ from backend.predictive_engine import PredictiveEngine
 from backend import device
 
 # Global Singletons
-twin = BoilerDigitalTwin(boiler_id="IBR-TN-VEL-2026-0891")
-edge_node = EdgeSILNode(boiler_id="IBR-TN-VEL-2026-0891")
+twin = BoilerDigitalTwin(boiler_id="DEMO-BOILER-01")
+edge_node = EdgeSILNode(boiler_id="DEMO-BOILER-01")
 inspector_ledger = InspectorLedger(public_key=edge_node.get_public_key())
 predictive_engine = PredictiveEngine()
 
