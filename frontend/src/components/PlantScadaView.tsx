@@ -74,7 +74,7 @@ export const PlantScadaView: React.FC<PlantScadaViewProps> = ({
       {/* Top 4 KPI Metrics Banner */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* KPI 1: IS 8753 Efficiency */}
-        <div className="bg-[#111827] border border-gray-800 rounded-xl p-4 shadow-xl">
+        <div className="bg-black border border-gray-800 rounded-xl p-4 shadow-xl">
           <div className="flex items-center justify-between text-gray-400 mb-2">
             <span className="text-xs font-mono uppercase tracking-wider">IS 8753 Efficiency</span>
             <Gauge className="w-4 h-4 text-emerald-400" />
@@ -94,7 +94,7 @@ export const PlantScadaView: React.FC<PlantScadaViewProps> = ({
         </div>
 
         {/* KPI 2: Live Fuel Penalty ₹/hr */}
-        <div className="bg-[#111827] border border-gray-800 rounded-xl p-4 shadow-xl">
+        <div className="bg-black border border-gray-800 rounded-xl p-4 shadow-xl">
           <div className="flex items-center justify-between text-gray-400 mb-2">
             <span className="text-xs font-mono uppercase tracking-wider">Fuel Waste Rate</span>
             <IndianRupee className="w-4 h-4 text-amber-400" />
@@ -111,7 +111,7 @@ export const PlantScadaView: React.FC<PlantScadaViewProps> = ({
         </div>
 
         {/* KPI 3: Projected Annual Loss */}
-        <div className="bg-[#111827] border border-gray-800 rounded-xl p-4 shadow-xl">
+        <div className="bg-black border border-gray-800 rounded-xl p-4 shadow-xl">
           <div className="flex items-center justify-between text-gray-400 mb-2">
             <span className="text-xs font-mono uppercase tracking-wider">Projected Annual Penalty</span>
             <TrendingDown className="w-4 h-4 text-red-400" />
@@ -128,7 +128,7 @@ export const PlantScadaView: React.FC<PlantScadaViewProps> = ({
         </div>
 
         {/* KPI 4: Predictive Descaling RUL */}
-        <div className="bg-[#111827] border border-gray-800 rounded-xl p-4 shadow-xl">
+        <div className="bg-black border border-gray-800 rounded-xl p-4 shadow-xl">
           <div className="flex items-center justify-between text-gray-400 mb-2">
             <span className="text-xs font-mono uppercase tracking-wider">Descaling RUL</span>
             <Hourglass className={`w-4 h-4 ${descalingRequired ? 'text-red-400 animate-spin' : 'text-blue-400'}`} />
@@ -156,7 +156,7 @@ export const PlantScadaView: React.FC<PlantScadaViewProps> = ({
       {/* Real-time Charts Section */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Chart 1: Thermodynamic Pressures & Temperatures */}
-        <div className="bg-[#111827] border border-gray-800 rounded-xl p-5 shadow-xl">
+        <div className="bg-black border border-gray-800 rounded-xl p-5 shadow-xl">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="text-sm font-bold text-gray-100 uppercase tracking-wide">
@@ -175,13 +175,13 @@ export const PlantScadaView: React.FC<PlantScadaViewProps> = ({
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={history}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" />
-                <XAxis dataKey="time" stroke="#4B5563" tick={{ fontSize: 10, fill: '#6B7280' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#C8D2E0" />
+                <XAxis dataKey="time" stroke="#9CA6B4" tick={{ fontSize: 10, fill: '#7F8694' }} />
                 <YAxis yAxisId="left" stroke="#10B981" domain={[0, 20]} tick={{ fontSize: 10, fill: '#10B981' }} />
                 <YAxis yAxisId="right" orientation="right" stroke="#F59E0B" domain={[150, 350]} tick={{ fontSize: 10, fill: '#F59E0B' }} />
                 <Tooltip
-                  contentStyle={{ backgroundColor: '#0F172A', borderColor: '#334155', borderRadius: '8px' }}
-                  labelStyle={{ color: '#94A3B8', fontFamily: 'monospace' }}
+                  contentStyle={{ backgroundColor: '#D5DDF0', borderColor: '#AAB8CC', borderRadius: '8px' }}
+                  labelStyle={{ color: '#47566B', fontFamily: 'monospace' }}
                 />
                 <Line
                   yAxisId="left"
@@ -207,7 +207,7 @@ export const PlantScadaView: React.FC<PlantScadaViewProps> = ({
         </div>
 
         {/* Chart 2: Boiler Efficiency & Financial Loss */}
-        <div className="bg-[#111827] border border-gray-800 rounded-xl p-5 shadow-xl">
+        <div className="bg-black border border-gray-800 rounded-xl p-5 shadow-xl">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="text-sm font-bold text-gray-100 uppercase tracking-wide">
@@ -226,13 +226,13 @@ export const PlantScadaView: React.FC<PlantScadaViewProps> = ({
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={history}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" />
-                <XAxis dataKey="time" stroke="#4B5563" tick={{ fontSize: 10, fill: '#6B7280' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#C8D2E0" />
+                <XAxis dataKey="time" stroke="#9CA6B4" tick={{ fontSize: 10, fill: '#7F8694' }} />
                 <YAxis yAxisId="left" stroke="#06B6D4" domain={[70, 95]} tick={{ fontSize: 10, fill: '#06B6D4' }} />
                 <YAxis yAxisId="right" orientation="right" stroke="#EF4444" domain={[0, 1000]} tick={{ fontSize: 10, fill: '#EF4444' }} />
                 <Tooltip
-                  contentStyle={{ backgroundColor: '#0F172A', borderColor: '#334155', borderRadius: '8px' }}
-                  labelStyle={{ color: '#94A3B8', fontFamily: 'monospace' }}
+                  contentStyle={{ backgroundColor: '#D5DDF0', borderColor: '#AAB8CC', borderRadius: '8px' }}
+                  labelStyle={{ color: '#47566B', fontFamily: 'monospace' }}
                 />
                 <Line
                   yAxisId="left"
@@ -261,7 +261,7 @@ export const PlantScadaView: React.FC<PlantScadaViewProps> = ({
       {/* Predictive Diagnostics & Chemistry Breakdown */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Scale & Thermal Resistance Card */}
-        <div className="bg-[#111827] border border-gray-800 rounded-xl p-5 shadow-xl">
+        <div className="bg-black border border-gray-800 rounded-xl p-5 shadow-xl">
           <h3 className="text-sm font-bold text-gray-100 uppercase tracking-wide mb-3 flex items-center gap-2">
             <Flame className="w-4 h-4 text-amber-400" />
             Waterside CaCO₃ Scaling & Thermal Resistance Diagnostic
@@ -300,7 +300,7 @@ export const PlantScadaView: React.FC<PlantScadaViewProps> = ({
         </div>
 
         {/* Boiler Water Chemistry & CoC */}
-        <div className="bg-[#111827] border border-gray-800 rounded-xl p-5 shadow-xl">
+        <div className="bg-black border border-gray-800 rounded-xl p-5 shadow-xl">
           <h3 className="text-sm font-bold text-gray-100 uppercase tracking-wide mb-3 flex items-center gap-2">
             <Droplets className="w-4 h-4 text-blue-400" />
             Water Quality, pH & Cycles of Concentration (CoC)

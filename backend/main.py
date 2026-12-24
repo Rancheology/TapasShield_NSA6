@@ -169,7 +169,7 @@ def trigger_scenario(scenario_id: int):
     elif scenario_id == 3:
         twin.trigger_overpressure_emergency()
         process_simulation_step()
-        return {"scenario": 3, "status": "MAWP_EMERGENCY_ACTIVE", "description": "Pressure spiked to 16.8 bar (>15 bar MAWP), drum water level dropped to 18%."}
+        return {"scenario": 3, "status": "MAWP_EMERGENCY_ACTIVE", "description": "Pressure spiked to 15.6 bar (>15 bar MAWP), drum water level dropped to 18%."}
     elif scenario_id == 4:
         twin.trigger_wire_cut()
         process_simulation_step()

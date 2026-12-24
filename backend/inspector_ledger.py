@@ -236,7 +236,7 @@ class InspectorLedger:
     def simulate_database_tamper(self, target_seq: Optional[int] = None) -> Dict[str, Any]:
         """
         Simulates an unauthorized database insider attack:
-        Modifies a historical record's pressure from 16.8 bar to 11.5 bar (or target)
+        Modifies a historical record's pressure from 15.6 bar to 11.5 bar (or target)
         without having the ATECC608B private key to sign the modification.
         """
         if not self.blocks:

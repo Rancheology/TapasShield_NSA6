@@ -54,7 +54,7 @@ export const PitchDeckView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* 1. Header Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-[#1E293B]/80 rounded-2xl border border-gray-700/80 backdrop-blur-md">
+      <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-gray-900/80 rounded-2xl border border-gray-700/80 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
             <Presentation className="w-5 h-5" />
@@ -131,7 +131,7 @@ export const PitchDeckView: React.FC = () => {
       {/* 2. Main 16:9 Presentation Frame */}
       <div 
         ref={playerRef}
-        className="relative w-full aspect-[16/9] max-h-[860px] bg-[#090D16] rounded-2xl border border-gray-800 shadow-2xl overflow-hidden flex flex-col justify-between"
+        className="relative w-full aspect-[16/9] max-h-[860px] bg-gray-950 rounded-2xl border border-gray-800 shadow-2xl overflow-hidden flex flex-col justify-between"
       >
           <div className="relative w-full h-full flex flex-col justify-between p-2 sm:p-4 bg-black">
             <div className="relative w-full h-full flex items-center justify-center overflow-hidden rounded-xl">
@@ -143,7 +143,7 @@ export const PitchDeckView: React.FC = () => {
             </div>
             
             {/* Quick Floating Navigation Bar */}
-            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-4 px-4 py-2 bg-[#090E17]/90 backdrop-blur-md border border-gray-700/80 rounded-full shadow-2xl z-20">
+            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-4 px-4 py-2 bg-gray-900/90 backdrop-blur-md border border-gray-700/80 rounded-full shadow-2xl z-20">
               <button
                 onClick={() => setCurrentSlide(prev => (prev > 1 ? prev - 1 : 15))}
                 className="p-1.5 rounded-full hover:bg-gray-800 text-gray-300 hover:text-white transition-all"

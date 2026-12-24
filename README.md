@@ -12,7 +12,7 @@ National Startup Awards 6.0, Student Innovator (18+).
 
 | Part | State |
 |------|-------|
-| Firmware (`firmware/`) | Reads two ADS1115 ADCs, signs with ECDSA P-256, keeps a sequence number and hash chain across reboots, buffers about 7 hours through outages, sends over Wi-Fi. **Compiles. Not yet run on hardware.** |
+| Firmware (`firmware/`) | Reads two ADS1115 ADCs, signs with ECDSA P-256, keeps a sequence number and hash chain across reboots, buffers about 7 hours through outages, sends over Wi-Fi. **Compiles with `espressif32@8.0.0` (Arduino core 3.3.12). Not yet run on real hardware.** |
 | Server (`backend/device.py`) | Accepts records only from registered devices, verifies signatures, stores them in SQLite, flags gaps, reports alarms. Tested with a stand-in sender. |
 | Portal (`frontend/`) | **Live Device** tab shows stored device readings. A missing or open sensor shows as unavailable, never normal. Other tabs run on a simulator and are labelled demo mode. |
 | Circuit board (`hardware/`) | Schematic and layout for seven inputs pass the KiCad rules checks. **Not yet built or bench tested.** Loop inputs are not isolated. See `hardware/README.md`. |
@@ -48,7 +48,7 @@ These records are marked `test_sender` so they cannot pass as a real device.
 
 1. Copy `firmware/include/secrets.example.h` to `firmware/include/secrets.h` and fill in Wi-Fi, boiler id and server URL.
 2. `cd firmware`, then `pio run -t upload` and `pio device monitor`. On first boot the unit makes its key and prints the public key.
-3. Save the public key to a file and register it on the server's computer: `python -m backend.device register BOILER-ID key.pem`
+3. Save the public key to a file and register it on the server's computer: `python -m backend.device register BOILER-ID key.pem RATED_BAR`, where `RATED_BAR` is the boiler's rated pressure in bar gauge, the same number as in `secrets.h`. A device whose number differs raises `RATING_MISMATCH`.
 4. Start the server so the device can reach it: `uvicorn backend.main:app --host 0.0.0.0 --port 8000`
 
 `--host 0.0.0.0` exposes the portal to your whole network, and reading data needs no login. Use it on a network you trust. Plain `http://` is for bench tests; use `https://` with the server's CA certificate otherwise.
@@ -63,6 +63,19 @@ If the unit's flash is erased it makes a new key and restarts its sequence, so r
 | 0x49 | AT-101 TDS, 0-5000 ppm | LT-101 water level, 0-100 % | AT-102 flue O2, 0-25 % | spare |
 
 I2C: SDA GPIO8, SCL GPIO9. Tamper switch GPIO5, green LED GPIO6, red LED GPIO7. Each loop has a 150 ohm shunt. The inputs are not isolated: read [hardware/README.md](hardware/README.md) before wiring.
+
+## What the record can and cannot show
+
+Shown in the Live Device tab: an edited record, a missing sequence number, newest records deleted from the database, and a stretch of device time with no readings (unit off, or its queue overflowed).
+
+**Not protected against:**
+
+- **Whoever runs the server** can rewrite the database, including the device's public key and the saved chain position. To detect this, the inspector must write down the record number, hash and device key fingerprint shown in the tab, and compare them later (and the rated pressure shown beside them, which decides what counts as overpressure). Nothing publishes them automatically.
+- **Whoever holds the board** can read the signing key from flash, or feed it false signals. The steam-temperature cross-check catches some faked pressure readings, not all.
+- **Outages** longer than the queue (about 7 hours, less with frequent alarms) drop the oldest records. This shows as a gap; what was in it is lost.
+- **Readings before the unit first gets network time** are marked "time unknown".
+- **The demo tabs**, including their certificate and reset button, are a simulator with no login. They say nothing about a real boiler, and a real device cannot be registered under the simulator's boiler id.
+- Anyone on the network can read device data; there is no login.
 
 ## Checks
 

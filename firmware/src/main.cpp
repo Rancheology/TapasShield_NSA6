@@ -28,6 +28,9 @@
 #else
 #include "secrets.example.h"
 #endif
+#ifndef RATED_BAR
+#error "add RATED_BAR (the boiler's rated pressure) to secrets.h"
+#endif
 
 constexpr int PIN_SDA = 8, PIN_SCL = 9, PIN_TAMPER = 5, PIN_LED_OK = 6, PIN_LED_ALARM = 7;
 constexpr uint8_t ADC_ADDR[2] = {0x48, 0x49};
@@ -115,10 +118,25 @@ static int segments(String& oldest, String& newest) {
 
 static void store(const std::string& line) {
     static String current;
-    static int inCurrent = PER_SEGMENT;  // a new segment after every boot
+    static int inCurrent = PER_SEGMENT;
+    static bool booted = false;
+    if (!booted) {  // carry on in the last file, so reboots alone cannot push old records out
+        booted = true;
+        String oldest, newest;
+        if (segments(oldest, newest)) {
+            File f = LittleFS.open(newest, "r");
+            String content = f ? f.readString() : String();
+            if (canAppend(content.c_str(), PER_SEGMENT)) {
+                current = newest;
+                inCurrent = 0;
+                for (char c : content) inCurrent += c == '\n';
+            }
+        }
+    }
     if (inCurrent >= PER_SEGMENT) {
         String oldest, newest;
-        if (segments(oldest, newest) >= MAX_SEGMENTS) {
+        int count = segments(oldest, newest);
+        if (count >= MAX_SEGMENTS || (count && LittleFS.totalBytes() - LittleFS.usedBytes() < 32768)) {
             LittleFS.remove(oldest);  // the server will show this as a gap
             if (oldest == sendFile) sendOffset = 0;
         }
@@ -135,7 +153,7 @@ static void store(const std::string& line) {
 static void record(const float ma[CHANNELS], bool tamper) {
     time_t now = time(nullptr);
     seqNo++;
-    std::string body = buildRecord(BOILER_ID, seqNo, prevHash, now > 1700000000 ? now : 0, tamper, ma);
+    std::string body = buildRecord(BOILER_ID, seqNo, prevHash, now > 1700000000 ? now : 0, tamper, ma, RATED_BAR);
     uint8_t hash[32], sig[MBEDTLS_PK_SIGNATURE_MAX_SIZE];
     size_t sigLen = 0;
     mbedtls_sha256((const uint8_t*)body.data(), body.size(), hash, 0);
@@ -216,20 +234,20 @@ void setup() {
 
 void loop() {
     static unsigned long lastRecord = 0;
-    static unsigned lastFaults = ~0u;
+    static unsigned seen = 0;
     unsigned long start = millis();
 
     float ma[CHANNELS];
     for (int i = 0; i < CHANNELS; i++) ma[i] = readMa(ADC_ADDR[i / 4], i % 4);
     bool tamper = digitalRead(PIN_TAMPER) == LOW;
 
-    unsigned faults = faultBits(ma, tamper);
+    unsigned faults = faultBits(ma, tamper, RATED_BAR);
     digitalWrite(PIN_LED_OK, faults ? LOW : HIGH);
     digitalWrite(PIN_LED_ALARM, faults ? HIGH : LOW);
-    if (faults != lastFaults || start - lastRecord >= RECORD_MS) {
+    bool due = !lastRecord || start - lastRecord >= RECORD_MS;
+    if (shouldRecord(faults, due, seen)) {
         record(ma, tamper);
-        lastRecord = start;
-        lastFaults = faults;
+        if (due) lastRecord = start;
     }
     upload();
 

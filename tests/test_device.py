@@ -1,13 +1,14 @@
 import json
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
-from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from backend.device import GENESIS, DeviceStore, Rejected
+from backend.device import GENESIS, DeviceStore, Rejected, analyse
 from tools.test_sender import build
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -63,6 +64,82 @@ def test_faults_have_no_value_and_are_not_forgotten(setup):
     assert {"OVERPRESSURE", "OPEN_LOOP"} <= {x["code"] for x in summary["exceptions"]}
 
 
+def chain(store, key, *records):
+    """records: (ts, fault) pairs, sent as one unbroken chain."""
+    prev = GENESIS
+    for seq, (ts, fault) in enumerate(records, 1):
+        raw, _ = build("B1", seq, prev, key, fault)
+        raw = json.dumps({**json.loads(raw), "ts": ts}, separators=(",", ":"))
+        prev = store.ingest(raw, key.sign(raw.encode(), ec.ECDSA(hashes.SHA256())).hex())["hash"]
+
+
+def test_silence_and_deleted_newest_rows_are_reported(setup):
+    store, key = setup
+    chain(store, key, (1000, None), (1010, None), (0, None), (1030, None))
+    assert store.summary("B1")["status"] == "NO_EXCEPTIONS_RECORDED"
+    store.db.execute("DELETE FROM records WHERE seq=4")
+    audit = store.summary("B1")["audit"]
+    assert audit["newest_removed"] == 1 and not audit["intact"]
+
+
+def test_unit_switched_off_is_reported(setup):
+    store, key = setup
+    chain(store, key, (1000, None), (5000, None))
+    summary = store.summary("B1")
+    assert summary["audit"]["silences"][0]["to_ts"] == 5000 and summary["status"] == "NEEDS_INSPECTION"
+
+
+def test_altered_record_shows_no_values(setup):
+    store, key = setup
+    chain(store, key, (1000, "overpressure"))
+    assert store.latest("B1")["channels"]["PT_101"]["value"] > 15  # now cached
+    for junk in ("replace(raw, '13.984', '11.68')", "'not json'"):
+        assert store.db.execute(f"UPDATE records SET raw={junk}").rowcount == 1
+        view = store.latest("B1")
+        assert view["altered"] and view["channels"] == {}
+        assert store.summary("B1")["status"] == "NEEDS_INSPECTION"
+
+
+@pytest.mark.parametrize("bar", [0.0, 0.9, 15.0])
+def test_faked_pressure_with_hot_steam_alarms(bar):
+    ma = {"PT_101": 4 + bar / 25 * 16, "TT_101": 4 + 207 / 350 * 16}
+    assert "STEAM_TEMPERATURE_ABOVE_RATING" in [a["code"] for a in analyse({"ma": ma})["alarms"]]
+
+
+def test_cold_boiler_is_not_a_mismatch():
+    codes = [a["code"] for a in analyse({"ma": {"PT_101": 4.0, "TT_101": 4 + 25 / 350 * 16}})["alarms"]]
+    assert "PRESSURE_TEMPERATURE_MISMATCH" not in codes
+
+
+def test_reads_while_writing_do_not_fail(setup):
+    store, key = setup
+    errors = []
+
+    def read():
+        for _ in range(300):
+            try:
+                assert store.devices() == ["B1"] and store._key("B1")
+                store.latest("B1")
+            except Exception as e:
+                errors.append(e)
+
+    threads = [threading.Thread(target=read) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    chain(store, key, *[(1000 + i * 10, None) for i in range(100)])
+    for thread in threads:
+        thread.join()
+    assert not errors
+
+
+def test_demo_boiler_id_cannot_be_registered(setup):
+    store, key = setup
+    pem = key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+    with pytest.raises(ValueError):
+        store.register("IBR-TN-VEL-2026-0891", pem)
+
+
 def test_audit_catches_database_edit(setup):
     store, key = setup
     send(store, key, 1, GENESIS, "overpressure")
@@ -73,7 +150,6 @@ def test_audit_catches_database_edit(setup):
 @pytest.mark.skipif(not shutil.which("g++"), reason="needs a C++ compiler")
 def test_firmware_record_is_accepted_by_server(setup, tmp_path):
     """Compiles the firmware's own record builder and feeds its output to the server."""
-    from cryptography.hazmat.primitives import hashes
     store, key = setup
     src = tmp_path / "t.cpp"
     src.write_text("""
@@ -84,8 +160,16 @@ int main() {
     assert(fabsf(countsToMa(14016) - 11.68f) < 0.01f);
     float ma[CHANNELS] = {0, 12.6f, 11.1f, 15.2f, 10.7f, NAN, 6.7f};
     assert(!loopOk(ma[0]) && !loopOk(ma[5]) && loopOk(ma[1]));
-    assert(faultBits(ma, false) == ((1u << 0) | (1u << 5)));
-    fputs(buildRecord("B1", 1, std::string(64, '0'), 0, false, ma).c_str(), stdout);
+    assert(faultBits(ma, false, 15) == ((1u << 0) | (1u << 5)));
+    float hot[CHANNELS] = {12, 12, 12, 12, 12, 12, 12};  // 12.5 bar
+    assert((faultBits(hot, false, 10.5f) & 128) && !(faultBits(hot, false, 15) & 128));
+    unsigned seen = 0;
+    assert(shouldRecord(0, true, seen) && !shouldRecord(0, false, seen));
+    assert(shouldRecord(128, false, seen));                                     // fault appears: at once
+    assert(!shouldRecord(0, false, seen) && !shouldRecord(128, false, seen));  // chatter: not again
+    assert(shouldRecord(128, true, seen) && !shouldRecord(128, false, seen));
+    assert(canAppend("a\\nb\\n", 50) && !canAppend("a\\nb\\n", 2) && !canAppend("a\\nhalf", 50) && !canAppend("", 50));
+    fputs(buildRecord("B1", 1, std::string(64, '0'), 0, false, ma, 15).c_str(), stdout);
 }
 """)
     exe = tmp_path / "t.exe"
@@ -97,3 +181,26 @@ int main() {
     channels = store.latest("B1")["channels"]
     assert channels["PT_101"]["state"] == "open_loop" and channels["LT_101"]["state"] == "no_data"
     assert channels["TT_101"]["value"] == pytest.approx(188.1, abs=0.3)
+
+
+def test_sender_overpressure_is_15_6_bar_and_not_called_spoofing(setup):
+    store, key = setup
+    send(store, key, 1, GENESIS, "overpressure")
+    view = store.latest("B1")
+    assert view["channels"]["PT_101"]["value"] == pytest.approx(15.6, abs=0.01)
+    assert [a["code"] for a in view["alarms"]] == ["OVERPRESSURE"]
+
+
+def test_rated_pressure_is_per_boiler(setup):
+    store, _ = setup
+    key = ec.generate_private_key(ec.SECP256R1())
+    pem = key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+    store.register("SMALL", pem, 10.5)
+    with pytest.raises(ValueError):
+        store.register("SMALL", pem, 15.0)  # raising it would hide past violations
+    a = store.ingest(*build("SMALL", 1, GENESIS, key, rated=10.5))  # normal sender runs at 12 bar
+    codes = {x["code"] for x in store.latest("SMALL")["alarms"]}
+    assert "OVERPRESSURE" in codes and "RATING_MISMATCH" not in codes
+    store.ingest(*build("SMALL", 2, a["hash"], key, rated=15.0))
+    assert "RATING_MISMATCH" in {x["code"] for x in store.latest("SMALL")["alarms"]}

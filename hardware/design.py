@@ -497,6 +497,11 @@ def write_board(pad_nets):
                 keepouts.append((to_mm(box.GetLeft()), to_mm(box.GetTop()), to_mm(box.GetRight()),
                                  to_mm(box.GetBottom())))
 
+    at = {(f.GetReference(), q.GetNumber()): (to_mm(q.GetPosition().x), to_mm(q.GetPosition().y))
+          for f in board.GetFootprints() for q in f.Pads()}
+    assert at["J1", "1"][0] > at["J1", "2"][0], "24 V silk says + is on the right"
+    for i in range(len(CHANNELS)):
+        assert at[f"J{i + 2}", "1"][1] < at[f"J{i + 2}", "2"][1] < at[f"J{i + 2}", "3"][1], "screw marks out of order"
     router = route(pads, keepouts)
     for net, layer, a, b, w in router.tracks:
         t = pcbnew.PCB_TRACK(board)
@@ -533,8 +538,15 @@ def write_board(pad_nets):
         board.Add(t)
 
     for i, s in enumerate(CHANNELS):
-        label(f"{s}  +24/IN/0V", 25, 14.0 + 16.3 * i - 7)
-    label("24V DC  + -", 59.5, 2.0)
+        label(s, 25, 14.0 + 16.3 * i - 7)
+        for k, mark in enumerate(("+24", "IN", "0V")):  # one beside each screw, pin 1 first
+            label(mark, 15.5, 14.0 + 16.3 * i + 5.08 * (k - 1), 0.8)
+    label("24V DC", 50, 2.5)
+    label("-", 56.92, 2.5, 1.5)  # J1 is turned round: pin 1 (+) is on the right
+    label("+", 62.0, 2.5, 1.5)
+    for text, x, y in (("OK", 104, 118), ("ALARM", 112, 118), ("RESET", 140, 43.5), ("BOOT", 140, 55.5),
+                       ("USB", 141, 61), ("TAMPER", 140, 89)):
+        label(text, x, y)
     label("TapasShield edge rev B", 115, 80, 1.5)
     label("MONITORING ONLY - NOT A SAFETY CUT-OFF", 115, 84)
     label("LOOP INPUTS NOT ISOLATED", 115, 87)
