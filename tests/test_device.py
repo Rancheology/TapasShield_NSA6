@@ -164,6 +164,7 @@ int main() {
     float hot[CHANNELS] = {12, 12, 12, 12, 12, 12, 12};  // 12.5 bar
     assert((faultBits(hot, false, 10.5f) & 128) && !(faultBits(hot, false, 15) & 128));
     assert(isTampered(1) && !isTampered(0));
+    assert(faultBits(ma, false, 15, 0x7F & ~(1 << 5)) == (1u << 0));  // unfitted input is not a fault
     unsigned seen = 0;
     assert(shouldRecord(0, true, seen) && !shouldRecord(0, false, seen));
     assert(shouldRecord(128, false, seen));                                     // fault appears: at once
@@ -257,3 +258,28 @@ def test_offline_boiler_does_not_read_as_fine(setup):
     store.db.execute("UPDATE records SET received_at = received_at - 120")
     summary = store.summary("B1")
     assert summary["status"] == "NO_DATA_ARRIVING" and summary["silent_since"]
+
+
+def test_unfitted_input_is_allowed_but_a_device_cannot_hide_a_broken_one(setup):
+    store, key = setup
+    pem = key.public_key().public_bytes(serialization.Encoding.PEM,
+                                        serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+    store.register("B2", pem, 15, 63)  # no O2 analyser
+
+    def send_without_o2(boiler):
+        p = json.loads(build(boiler, 1, GENESIS, key, None)[0])
+        p["fitted"], p["ma"]["AT_102"] = 63, 0.0
+        raw = json.dumps(p, separators=(",", ":"))
+        store.ingest(raw, key.sign(raw.encode(), ec.ECDSA(hashes.SHA256())).hex())
+
+    send_without_o2("B2")
+    view = store.latest("B2")
+    assert view["channels"]["AT_102"]["state"] == "not_fitted" and not view["alarms"]
+    assert store.summary("B2")["audit"]["not_fitted"] == ["AT_102"]
+    send_without_o2("B1")  # B1 is registered with all seven
+    codes = {a["code"] for a in store.latest("B1")["alarms"]}
+    assert codes == {"OPEN_LOOP", "FITTED_INPUTS_MISMATCH"}
+    with pytest.raises(ValueError):
+        store.register("B2", pem, 15, 127)
+    with pytest.raises(ValueError):
+        store.register("B3", pem, 15, 62)  # pressure must be fitted

@@ -33,6 +33,10 @@
 #endif
 // Outside this range the server refuses every record, and the device would drop them.
 static_assert(RATED_BAR > 0 && RATED_BAR <= 24.99, "RATED_BAR must be above 0 and at most 24.99 bar");
+#ifndef FITTED
+#define FITTED ALL_FITTED  // a secrets.h from before this setting has all seven
+#endif
+static_assert((FITTED & 1) && FITTED <= ALL_FITTED, "FITTED must include PT-101 (bit 0) and use bits 0-6 only");
 
 constexpr int PIN_SDA = 8, PIN_SCL = 9, PIN_TAMPER = 5, PIN_LED_OK = 6, PIN_LED_ALARM = 7;
 constexpr uint8_t ADC_ADDR[2] = {0x48, 0x49};
@@ -155,7 +159,7 @@ static void store(const std::string& line) {
 static void record(const float ma[CHANNELS], bool tamper) {
     time_t now = time(nullptr);
     seqNo++;
-    std::string body = buildRecord(BOILER_ID, seqNo, prevHash, now > 1700000000 ? now : 0, tamper, ma, RATED_BAR);
+    std::string body = buildRecord(BOILER_ID, seqNo, prevHash, now > 1700000000 ? now : 0, tamper, ma, RATED_BAR, FITTED);
     uint8_t hash[32], sig[MBEDTLS_PK_SIGNATURE_MAX_SIZE];
     size_t sigLen = 0;
     mbedtls_sha256((const uint8_t*)body.data(), body.size(), hash, 0);
@@ -243,7 +247,7 @@ void loop() {
     for (int i = 0; i < CHANNELS; i++) ma[i] = readMa(ADC_ADDR[i / 4], i % 4);
     bool tamper = isTampered(digitalRead(PIN_TAMPER));
 
-    unsigned faults = faultBits(ma, tamper, RATED_BAR);
+    unsigned faults = faultBits(ma, tamper, RATED_BAR, FITTED);
     digitalWrite(PIN_LED_OK, faults ? LOW : HIGH);
     digitalWrite(PIN_LED_ALARM, faults ? HIGH : LOW);
     bool due = !lastRecord || start - lastRecord >= RECORD_MS;
