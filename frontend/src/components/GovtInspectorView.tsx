@@ -117,7 +117,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
                 </span>
               </div>
               <p className="text-xs font-mono text-gray-400">
-                Simulated data | Monitored Boiler ID: <span className="text-gray-200 font-semibold">{telemetry?.boiler_id ?? 'IBR-TN-VEL-2026-0891'}</span>
+                Simulated data | Monitored Boiler ID: <span className="text-gray-200 font-semibold">{telemetry?.boiler_id ?? 'DEMO-BOILER-01'}</span>
               </p>
             </div>
           </div>

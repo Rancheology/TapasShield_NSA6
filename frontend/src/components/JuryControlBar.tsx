@@ -1,7 +1,6 @@
 import React from 'react';
 import { 
   ShieldCheck, 
-  Flame, 
   AlertTriangle, 
   Scissors, 
   Bug, 
@@ -29,25 +28,16 @@ export const JuryControlBar: React.FC<JuryControlBarProps> = ({
   const scenarios = [
     {
       id: 1,
-      title: '1. Normal (12 bar)',
-      desc: 'Baseline steady-state, clean tubes, valid signatures',
+      title: 'Normal (12 bar)',
+      desc: 'Baseline steady-state, valid signatures',
       icon: ShieldCheck,
       color: 'emerald',
       activeClass: 'bg-emerald-950/80 border-emerald-500 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.3)]',
       btnClass: 'hover:border-emerald-600/60 hover:bg-emerald-950/30 text-gray-300',
     },
     {
-      id: 2,
-      title: '2. Scale Buildup (100x)',
-      desc: 'Ramp scale 0.1->1.8mm, stack temp climb, ₹/hr waste',
-      icon: Flame,
-      color: 'amber',
-      activeClass: 'bg-amber-950/80 border-amber-500 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.3)]',
-      btnClass: 'hover:border-amber-600/60 hover:bg-amber-950/30 text-gray-300',
-    },
-    {
       id: 3,
-      title: '3. MAWP Overpressure',
+      title: 'MAWP Overpressure',
       desc: '15.6 bar spike & 18% low water emergency alarm',
       icon: AlertTriangle,
       color: 'crimson',
@@ -56,7 +46,7 @@ export const JuryControlBar: React.FC<JuryControlBarProps> = ({
     },
     {
       id: 4,
-      title: '4. Sensor Wire Cut',
+      title: 'Sensor Wire Cut',
       desc: '0.00 mA loop break -> CRITICAL_LOOP_OPEN_CIRCUIT',
       icon: Scissors,
       color: 'orange',
@@ -65,7 +55,7 @@ export const JuryControlBar: React.FC<JuryControlBarProps> = ({
     },
     {
       id: 5,
-      title: '5. Spoof & DB Tamper',
+      title: 'Spoof & DB Tamper',
       desc: 'Synthetic 10 bar clamp vs 212°C & broken ledger hash',
       icon: Bug,
       color: 'purple',
@@ -81,7 +71,7 @@ export const JuryControlBar: React.FC<JuryControlBarProps> = ({
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 bg-gray-900 border border-gray-800 rounded-lg px-3 py-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-            <span className="font-bold text-xs uppercase tracking-wider text-emerald-400">NSA 6.0 JURY CONTROL</span>
+            <span className="font-bold text-xs uppercase tracking-wider text-emerald-400">SIMULATOR CONTROLS</span>
           </div>
 
           <div className="flex items-center gap-2 text-xs font-mono text-gray-400">

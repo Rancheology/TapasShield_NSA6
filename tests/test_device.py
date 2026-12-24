@@ -137,7 +137,7 @@ def test_demo_boiler_id_cannot_be_registered(setup):
     pem = key.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
     with pytest.raises(ValueError):
-        store.register("IBR-TN-VEL-2026-0891", pem)
+        store.register("DEMO-BOILER-01", pem)
 
 
 def test_audit_catches_database_edit(setup):

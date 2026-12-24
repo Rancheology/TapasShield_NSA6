@@ -125,7 +125,7 @@ export default function LiveDeviceView() {
           <div className={`font-bold ${summary.status === 'NO_EXCEPTIONS_RECORDED' ? 'text-emerald-400' : 'text-red-400'}`}>
             {summary.status.replace(/_/g, ' ')}
           </div>
-          <div>
+          <div className="text-base">
             {summary.audit.records} stored records.{' '}
             {summary.audit.altered.length
               ? `${summary.audit.altered.length} altered after signing.`
@@ -136,12 +136,19 @@ export default function LiveDeviceView() {
           {summary.audit.silences.map((s: any) => (
             <div key={s.seq}>No readings from {measured(s.from_ts)} to {measured(s.to_ts)}</div>
           ))}
-          <div className="text-xs font-mono text-gray-400">
-            Note these down to check later: record #{summary.audit.tip.seq}, hash {summary.audit.tip.hash.slice(0, 16)},
+          <div className="text-base font-mono text-gray-400">
+            Note these down to check later: record #{summary.audit.tip.seq}, hash{' '}
+            <span title={summary.audit.tip.hash}>{summary.audit.tip.hash.slice(0, 16)}</span>,
             device key {summary.audit.key_fingerprint}, rated {summary.audit.rated_bar} bar
           </div>
+          {summary.audit.altered.length > 0 && (
+            <div className="text-lg font-bold text-red-400">
+              The counts below leave out altered record {summary.audit.altered.map((a: any) => `#${a.seq}`).join(', ')}: its
+              contents can no longer be trusted.
+            </div>
+          )}
           {summary.exceptions.map((e: any) => (
-            <div key={e.code}>
+            <div key={e.code} className="text-base">
               {e.code.replace(/_/g, ' ')}: {e.records} record(s), #{e.first_seq} to #{e.last_seq} ·{' '}
               {measured(e.first_ts)} to {measured(e.last_ts)}
             </div>
@@ -151,17 +158,17 @@ export default function LiveDeviceView() {
       )}
 
       {view?.records.length > 0 && (
-        <table className="w-full text-xs text-left">
+        <table className="w-full text-lg text-left">
           <thead className="text-gray-400">
-            <tr><th className="py-1">Record</th><th>Measured</th><th>Alarms</th><th>Hash</th></tr>
+            <tr><th className="py-2">Record</th><th>Measured</th><th>Alarms</th><th>Hash</th></tr>
           </thead>
           <tbody>
             {view.records.map((r: any) => (
               <tr key={r.seq} className={`border-t border-gray-800 ${r.altered ? 'bg-red-950 font-bold text-red-400' : ''}`}>
-                <td className="py-1">#{r.seq}{!r.chain_ok && ' (gap)'}</td>
-                <td>{r.altered ? 'not shown' : measured(r.ts)}</td>
+                <td className="py-2">#{r.seq}{!r.chain_ok && ' (gap)'}</td>
+                <td>{r.altered ? 'left out of the counts' : measured(r.ts)}</td>
                 <td>{r.alarms.map((a: any) => a.code.replace(/_/g, ' ')).join(', ') || 'none'}</td>
-                <td className="font-mono">{r.hash.slice(0, 16)}…</td>
+                <td className="font-mono" title={r.hash}>{r.hash.slice(0, 8)}…</td>
               </tr>
             ))}
           </tbody>

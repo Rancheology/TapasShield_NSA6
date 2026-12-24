@@ -39,7 +39,7 @@ class BoilerDigitalTwin:
     ADC_FULL_SCALE_V = 4.096
     ADC_MAX_COUNTS = 32767  # 16-bit signed positive range for ADS1115
 
-    def __init__(self, boiler_id: str = "IBR-TN-VEL-2026-0891"):
+    def __init__(self, boiler_id: str = "DEMO-BOILER-01"):
         self.boiler_id = boiler_id
         self.pressure_bar = self.NORMAL_PRESSURE_BAR
         self.scale_thickness_mm = 0.0

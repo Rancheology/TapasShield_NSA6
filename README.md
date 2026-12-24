@@ -14,7 +14,7 @@ National Startup Awards 6.0, Student Innovator (18+).
 |------|-------|
 | Firmware (`firmware/`) | Reads two ADS1115 ADCs, signs with ECDSA P-256, keeps a sequence number and hash chain across reboots, buffers about 7 hours through outages, sends over Wi-Fi. **Compiles with `espressif32@8.0.0` (Arduino core 3.3.12). Not yet run on real hardware.** |
 | Server (`backend/device.py`) | Accepts records only from registered devices, verifies signatures, stores them in SQLite, flags gaps, reports alarms. Tested with a stand-in sender. |
-| Portal (`frontend/`) | **Live Device** tab shows stored device readings. A missing or open sensor shows as unavailable, never normal. Other tabs run on a simulator and are labelled demo mode. |
+| Portal (`frontend/`) | **Live Device** tab shows stored device readings. A missing or open sensor shows as unavailable, never normal. The simulator pages are named and labelled as a simulator. |
 | Circuit board (`hardware/`) | Schematic and layout for seven inputs pass the KiCad rules checks. **Not yet built or bench tested.** Loop inputs are not isolated. See `hardware/README.md`. |
 
 Not built yet: hardware key storage in the ATECC608B (the key is in ESP32 flash), a tested enclosure, any field trial.

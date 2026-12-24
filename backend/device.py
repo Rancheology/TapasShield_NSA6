@@ -36,7 +36,7 @@ LOW_WATER_PCT = 25.0
 OFFLINE_AFTER_S = 60
 RECORD_EVERY_S = 10  # firmware RECORD_MS
 SILENCE_S = 60       # device time missing from the record for this much longer than expected is a gap
-DEMO_IDS = {"IBR-TN-VEL-2026-0891"}  # the simulator's boiler; a real device may not borrow its demo certificate
+DEMO_IDS = {"DEMO-BOILER-01"}  # the simulator's boiler; a real device may not borrow its demo certificate
 
 # key -> (label, value at 4 mA, value at 20 mA, unit); must match firmware/include/record.h
 CHANNELS = {

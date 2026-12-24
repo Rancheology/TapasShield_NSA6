@@ -24,8 +24,8 @@ import LiveDeviceView from './components/LiveDeviceView';
 export default function App() {
   const [activeTab, setActiveTab] = useState<'live' | 'split' | 'scada' | 'inspector' | 'cad' | 'deck'>(() => {
     if (typeof window !== 'undefined') {
-      if (window.location.hash.includes('live')) {
-        return 'live';
+      if (window.location.hash.includes('simulator')) {
+        return 'split';
       }
       if (window.location.pathname.includes('deck') || window.location.hash.includes('deck')) {
         return 'deck';
@@ -34,7 +34,7 @@ export default function App() {
         return 'cad';
       }
     }
-    return 'split';
+    return 'live';
   });
   const [activeScenario, setActiveScenario] = useState<number>(1);
   const [isConnected, setIsConnected] = useState<boolean>(false);
@@ -188,17 +188,10 @@ export default function App() {
 
   const seqNo = snapshot?.telemetry?.seq_no ?? 0;
 
+  const isSimulator = activeTab === 'split' || activeTab === 'scada' || activeTab === 'inspector';
+
   return (
     <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col font-sans">
-      {/* 1. Persistent NSA 6.0 Jury Control Bar */}
-      <JuryControlBar
-        activeScenario={activeScenario}
-        onSelectScenario={handleSelectScenario}
-        onReset={handleReset}
-        isConnected={isConnected}
-        seqNo={seqNo}
-      />
-
       {/* 2. Primary Navigation Header */}
       <header className="bg-gray-900 border-b border-gray-800/80 px-6 py-3.5">
         <div className="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-4">
@@ -212,9 +205,6 @@ export default function App() {
                 <h1 className="text-xl font-extrabold tracking-tight text-white">
                   TapasShield <span className="text-xs px-2 py-0.5 rounded bg-emerald-950 border border-emerald-600/70 text-emerald-400 font-mono font-bold">NSA 6.0</span>
                 </h1>
-                <span className="text-xs font-mono text-gray-400 hidden md:inline">
-                  | Shared Online Register Portal (Business + State + Central Govt)
-                </span>
               </div>
               <p className="text-xs text-gray-400 font-mono">
                 Signed boiler records to support inspection • Prototype, not a certified safety or government system
@@ -222,11 +212,13 @@ export default function App() {
             </div>
           </div>
 
+          {isSimulator && (
           <div className="flex items-center gap-2">
             <span className="text-xs font-mono px-3 py-1 rounded bg-gray-900 border border-gray-800 text-gray-300">
-              Node: <strong className="text-emerald-400">{snapshot?.telemetry?.boiler_id ?? 'IBR-TN-VEL-2026-0891'}</strong>
+              Simulated boiler: <strong className="text-emerald-400">{snapshot?.telemetry?.boiler_id ?? 'DEMO-BOILER-01'}</strong>
             </span>
           </div>
+          )}
         </div>
       </header>
 
@@ -236,7 +228,7 @@ export default function App() {
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-mono font-extrabold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
               <Layers className="w-4 h-4 text-emerald-400" />
-              SHARED ONLINE REGISTER (PROPOSED) — VIEWS:
+              Views
             </span>
           </div>
 
@@ -260,7 +252,7 @@ export default function App() {
               }`}
             >
               <Columns className="w-4 h-4" />
-              <span>Dual Split-Screen (HERO VIEW)</span>
+              <span>Simulator: overview</span>
             </button>
 
             <button
@@ -272,7 +264,7 @@ export default function App() {
               }`}
             >
               <Activity className="w-3.5 h-3.5" />
-              <span>1. Business Portal (MSME Operator)</span>
+              <span>Simulator: plant operator</span>
             </button>
 
             <button
@@ -284,7 +276,7 @@ export default function App() {
               }`}
             >
               <FileCheck className="w-3.5 h-3.5" />
-              <span>2. State &amp; Central Govt Inspector Portal</span>
+              <span>Simulator: inspector</span>
             </button>
 
             <button
@@ -296,7 +288,7 @@ export default function App() {
               }`}
             >
               <Cpu className="w-3.5 h-3.5" />
-              <span>3. Hardware CAD</span>
+              <span>Hardware CAD</span>
             </button>
 
             <button
@@ -308,24 +300,34 @@ export default function App() {
               }`}
             >
               <Presentation className="w-3.5 h-3.5" />
-              <span>4. NSA 6.0 Pitch Deck</span>
+              <span>Pitch Deck</span>
             </button>
           </div>
         </div>
       </div>
 
+      {isSimulator && (
+        <JuryControlBar
+          activeScenario={activeScenario}
+          onSelectScenario={handleSelectScenario}
+          onReset={handleReset}
+          isConnected={isConnected}
+          seqNo={seqNo}
+        />
+      )}
+
       {/* 3. Main Workspace Cockpit */}
       <main className="flex-1 max-w-[1920px] w-full mx-auto p-4 sm:p-6 space-y-6">
         {/* Animated SVG P&ID Digital Twin (Shared Across Operator & Inspector Views) */}
-        {activeTab !== 'deck' && activeTab !== 'live' && activeTab !== 'cad' && (
+        {isSimulator && (
           <p className="px-4 py-2 rounded-lg border border-amber-500 bg-amber-950/50 text-amber-200 text-sm font-semibold">
-            DEMO MODE: every value on this screen is simulated. Real device readings are on the Live Device tab.
+            SIMULATOR: every value on this screen is simulated. Real device readings are on the Live Device tab.
           </p>
         )}
 
         {activeTab === 'live' && <LiveDeviceView />}
 
-        {activeTab !== 'deck' && activeTab !== 'live' && (
+        {isSimulator && (
           <BoilerPIDSchematic
             telemetry={snapshot.telemetry}
             rawPhysics={snapshot.raw_physics}
@@ -346,7 +348,7 @@ export default function App() {
                     </div>
                     <div>
                       <span className="text-[10px] font-mono text-emerald-400 uppercase font-bold tracking-wider">
-                        Stakeholder 1: Private MSME Plant Operator
+                        Plant operator
                       </span>
                       <h3 className="text-base font-bold text-white">
                         Plant SCADA, Predictive Maintenance &amp; ROI Cockpit
@@ -379,7 +381,7 @@ export default function App() {
                     </div>
                     <div>
                       <span className="text-[10px] font-mono text-cyan-400 uppercase font-bold tracking-wider">
-                        Stakeholders 2 &amp; 3: State and Central Inspectors
+                        Inspector
                       </span>
                       <h3 className="text-base font-bold text-white">
                         Inspection Support Register
