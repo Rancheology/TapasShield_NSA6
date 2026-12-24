@@ -41,37 +41,33 @@ const STORY = {
   normal: {
     start: ['Normal running', 'Seven sensors send their signals down seven cables. Every 10 seconds the unit signs what it read and sends it to a shared record.'],
     end: ['Normal running', 'The owner and the inspector see the same record. No exceptions.'],
-    focus: 'overview',
   },
   wire: {
     start: ['A sensor cable gets cut', 'Watch the pressure sensor, PT-101.'],
     'Cable to pressure sensor PT-101 is cut': ['The pressure cable is cut', 'The unit shows “no signal”. It never fills in a normal-looking number.'],
     'Cable repaired': ['Cable repaired', 'Readings return. The break stays in the record.'],
     end: ['The break cannot be hidden', 'The record still says the pressure sensor was disconnected, and when.'],
-    focus: 'overview',
   },
   overpressure: {
     start: ['Overpressure', 'The boiler is rated for 15 bar.'],
     'Steam pressure rises to 15.6 bar': ['Pressure climbs to 15.6 bar', 'Red lamp on the unit, and the record goes out at once. TapasShield reports it. The boiler’s own safety valve does the protecting.'],
     'Pressure brought back to 12 bar': ['Pressure back to 12 bar', 'The boiler looks normal again. The record does not forget.'],
     end: ['It stays on the record', 'The inspector sees the overpressure, even though the boiler is normal now.'],
-    focus: 'overview',
   },
   lowwater: {
     start: ['Low water', 'Watch the water gauge glass on the front of the drum.'],
     'Drum water level falls to 18 %': ['Water falls to 18 %', 'Below the 25 % limit. Red lamp on the unit, record sent at once.'],
     'Water level restored': ['Water restored', 'The low-water event stays on the record.'],
     end: ['It stays on the record', 'A dry-firing risk is visible to the owner and the inspector.'],
-    focus: 'overview',
   },
   outage: {
     start: ['The network fails', 'What happens to readings nobody can receive?'],
     'Network goes down': ['Network down', 'The unit keeps signing and stores each record inside itself.'],
     'While offline, pressure rises to 15.6 bar': ['Overpressure while offline', 'Nobody outside can see it yet. The unit is writing it down.'],
     'Pressure back to 12 bar': ['Back to 12 bar, still offline', 'Anyone looking now would see a normal boiler.'],
+    silent: ['No data is arriving', 'After 60 seconds of silence the server says so itself, with the time it last heard from the unit.'],
     'Network is back': ['Network back', 'Everything stored is delivered, oldest first, including the overpressure.'],
     end: ['Nothing was lost', 'The outage did not erase the overpressure.'],
-    focus: 'overview',
   },
   edit: {
     start: ['Someone edits the record', 'First, a real overpressure happens.'],
@@ -79,7 +75,6 @@ const STORY = {
     'Pressure brought back to 12 bar': ['Back to 12 bar', 'Now someone would like that reading to disappear.'],
     edit: ['The stored reading is changed to 12 bar', 'Directly in the server database, as someone with access could.'],
     end: ['The edit is caught', 'The signature no longer matches. Changing the number is easy. Forging the unit’s signature is not.'],
-    focus: 'overview',
   },
 };
 
@@ -103,6 +98,11 @@ const VIEWS = {
   overview: { at: [-0.52, 1.5, 0], from: [0.15, 2.6, 9.35] },
   device: { at: [0.42, 1.33, 0.3], from: [0.62, 1.55, 3.6] },
 };
+// close-ups are added once the models are loaded and their positions are known
+function closeUp(name, point, distance, direction = [0.18, 0.22, 1]) {
+  const d = new THREE.Vector3(...direction).setLength(distance);
+  VIEWS[name] = { at: point.toArray(), from: point.clone().add(d).toArray() };
+}
 let fly = null;
 function goTo(name, instant) {
   const v = VIEWS[name];
@@ -145,6 +145,27 @@ composer.addPass(new OutputPass());
 if (window.noAO) composer = null;
 resize();
 
+closeUp('cut', P.cables.PT_101.path.getPointAt(0.2).add(new THREE.Vector3(0, 0.2, 0)), 3.5);
+closeUp('gauge', P.inPlant(0.96, 2.15, 1.24), 2.1);
+closeUp('glass', P.inPlant(1.36, 1.6, 1.24), 2.2);
+closeUp('router', P.router.clone().add(new THREE.Vector3(-0.35, 0.1, 0)), 3.3);
+closeUp('server', P.server.clone().add(new THREE.Vector3(-0.1, -0.35, 0.4)), 3.8);
+// which close-up each moment moves to; it pulls back after a few seconds
+const SHOTS = {
+  'Cable to pressure sensor PT-101 is cut': 'cut',
+  'Steam pressure rises to 15.6 bar': 'gauge',
+  'While offline, pressure rises to 15.6 bar': 'gauge',
+  'Drum water level falls to 18 %': 'glass',
+  'Network goes down': 'router',
+  silent: 'router',
+  edit: 'server',
+};
+// the labels a scenario needs; the others are dimmed to their tag number
+const NEEDS = {
+  normal: ['PT_101', 'TT_101', 'LT_101'], wire: ['PT_101'], overpressure: ['PT_101', 'TT_101'],
+  lowwater: ['LT_101'], outage: ['PT_101'], edit: ['PT_101'],
+};
+
 // ------------------------------------------------------------------ labels
 const labels = [];
 function label(id, anchor, dx, dy, cls, html, views) {
@@ -160,19 +181,19 @@ function label(id, anchor, dx, dy, cls, html, views) {
   return l;
 }
 const OFFSETS = {
-  PT_101: [78, -138], TT_101: [66, -160], FT_101: [232, -62], LT_101: [108, -4],
+  PT_101: [20, -148], TT_101: [196, -150], FT_101: [232, -24], LT_101: [108, -4],
   AT_101: [-112, 76], TT_102: [-92, 14], AT_102: [-132, -58],
 };
 const sensorLabel = {};
 for (const k of KEYS) sensorLabel[k] = label(k, P.sensors[k].pos.clone().setY(P.sensors[k].pos.y + 0.13), ...OFFSETS[k], 'sensor', '');
-label('dev', new THREE.Vector3(P.bounds.min.x + 0.12, P.bounds.max.y, P.bounds.max.z), -40, -46, 'thing',
+label('dev', new THREE.Vector3(P.bounds.min.x + 0.12, P.bounds.max.y, P.bounds.max.z), 70, -52, 'thing',
   '<b>TapasShield unit</b><small>shown enlarged, lid off · concept case</small>');
-label('ps', P.PS, 62, 58, 'thing', '<b>24 V supply</b>');
-label('router', P.router.clone().setY(1.0), -4, -78, 'thing', '<b>4G router</b><small>planned</small>');
+label('ps', P.PS, 14, 112, 'thing', '<b>24 V supply</b>').only = ['normal'];
+const routerLabel = label('router', P.router.clone().setY(1.0), -4, -84, 'thing', '');
 label('server', P.server, 8, -54, 'thing', '<b>Shared record</b><small>server</small>');
-label('owner', new THREE.Vector3(2.02, 0.5, 0.95), -6, 44, 'thing', '<b>Plant owner</b>');
-label('insp', new THREE.Vector3(2.86, 0.5, 0.83), 6, 44, 'thing', '<b>Boiler inspector</b>');
-label('valve', P.inPlant(-0.33, 2.72, 0.1), 98, -18, 'quiet', 'Safety valves<small>boiler’s own</small>');
+label('owner', new THREE.Vector3(2.02, 0.5, 0.95), -70, 46, 'thing', '<b>Plant owner</b>');
+label('insp', new THREE.Vector3(2.86, 0.5, 0.83), -20, 90, 'thing', '<b>Boiler inspector</b>');
+label('valve', P.inPlant(-0.33, 2.72, 0.1), 112, -14, 'quiet', 'Safety valves<small>boiler’s own</small>').only = ['overpressure'];
 const terminalLabel = {};
 KEYS.forEach((k, i) => {
   const t = P.terminal[k.replace('_', '')];
@@ -180,7 +201,7 @@ KEYS.forEach((k, i) => {
 });
 label('t24', P.terminal['24V'], -58, -6, 'term', '24 V in', ['device']);
 // a cut cable really is in two pieces, with the copper showing
-const CUT_AT = 0.3;
+const CUT_AT = 0.2;
 const cutEnds = [CUT_AT - 0.006, CUT_AT + 0.006].map((u) => {
   const path = P.cables.PT_101.path;
   const m = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 8), new THREE.MeshStandardMaterial({ color: 0xd98a4b, metalness: 1, roughness: 0.3 }));
@@ -203,21 +224,35 @@ function cutCable(cut) {
   } else mesh.material = P.jacket.PT_101;
   for (const m of cutEnds) m.visible = cut;
 }
-const cutMark = label('cut', P.cables.PT_101.path.getPointAt(0.3), 44, -8, 'bad', '✂ cable cut');
-const offMark = label('off', P.router.clone().setY(1.3), -6, -40, 'bad', '✕ no network');
+const cutMark = label('cut', P.cables.PT_101.path.getPointAt(0.2), 44, -8, 'bad', '✂ cable cut');
 const storeMark = label('store', new THREE.Vector3(P.bounds.max.x - 0.08, P.bounds.min.y + 0.5, P.bounds.max.z), 76, 20, 'warn', '');
 
 let view = 'overview';
 function placeLabels() {
+  const shot = view in SHOTS_USED ? view : null;
   const w = innerWidth, h = innerHeight;
   const small = Math.min(1, Math.max(0.7, h / 900));
+  // tags stay on screen and off the title note, the caption and the buttons
+  const right = w - $('#panel').offsetWidth - 24;
+  const blocks = [$('header'), $('#caption')].filter((n) => n.offsetHeight).map((n) => {
+    const boxes = [n, ...n.children].map((c) => c.getBoundingClientRect());
+    return { left: Math.min(...boxes.map((r) => r.left)), right: Math.max(...boxes.map((r) => r.right)), bottom: Math.max(...boxes.map((r) => r.bottom)) };
+  });
   for (const l of labels) {
     const p = l.anchor.clone().project(camera);
-    const visible = !l.off && p.z < 1 && (view === 'device' ? !!l.views : !l.views);
+    const visible = !l.off && p.z < 1 && (view === 'device' ? !!l.views : !l.views) && (!l.only || l.only.includes(S?.sc.id)) && (!shot || l.id in INFO || shot === 'router' && (l.id === 'router' || l.id === 'store') || shot === 'cut' && (l.id === 'cut' || l.id === 'PT_101')) && !(!$('#check').hidden && (l.id === 'owner' || l.id === 'insp'));
     l.node.style.display = l.line.style.display = l.dot.style.display = visible ? '' : 'none';
     if (!visible) continue;
     const x = ((p.x + 1) / 2) * w, y = ((1 - p.y) / 2) * h;
-    const lx = x + l.dx * small, ly = y + l.dy * small;
+    if (x < 0 || y < 0 || y > h || x > w - $('#panel').offsetWidth) {
+      l.node.style.display = l.line.style.display = l.dot.style.display = 'none';
+      continue;
+    }
+    const [dx, dy] = (shot === 'router' && l.id === 'router') ? [-4, -175] : (shot === 'cut' && l.id === 'PT_101') ? [210, -30] : [l.dx, l.dy];
+    const hw = l.node.offsetWidth / 2, hh = l.node.offsetHeight / 2;
+    const lx = Math.min(Math.max(x + dx * small, hw + 8), right - hw);
+    let ly = Math.min(Math.max(y + dy * small, hh + 8), h - 70 - hh);
+    for (const b of blocks) if (lx - hw < b.right && lx + hw > b.left && ly - hh < b.bottom) ly = b.bottom + hh + 6;
     l.node.style.transform = `translate(${lx}px, ${ly}px) translate(-50%, -50%)`;
     for (const [a, v] of [['x1', x], ['y1', y], ['x2', lx], ['y2', ly]]) l.line.setAttribute(a, v);
     l.dot.setAttribute('cx', x);
@@ -254,7 +289,8 @@ function reset(sc) {
   };
   S.rows.push(rowOf(sc.first.view));
   $('#check').hidden = true;
-  offMark.off = true;
+  showRouter();
+  dimLabels();
   narrate('start');
   renderPanel();
   renderSensors();
@@ -300,9 +336,16 @@ function apply(e) {
       if (m) S.ma[+m[1]] = +m[2];
       if (c.startsWith('@NET')) S.net = c.endsWith('1');
     }
-    offMark.off = S.net;
-    narrate(e.cmds.length ? e.label : 'edit');
+    showRouter();
+    const moment = e.cmds.length ? e.label : 'edit';
+    narrate(moment);
+    if (SHOTS[moment]) lookAt(SHOTS[moment], 4.2);
     renderSensors();
+    renderPanel();
+  } else if (e.type === 'silent') {
+    S.summary = e.summary;
+    narrate('silent');
+    lookAt('router', 3.5);
     renderPanel();
   } else if (e.type === 'record') {
     const body = JSON.parse(e.body);
@@ -342,6 +385,7 @@ function apply(e) {
     }, 1400));
   } else if (e.type === 'end') {
     S.done = true;
+    lookAt('overview');
     narrate('end');
   }
 }
@@ -372,45 +416,48 @@ async function checkSignature(e, state) {
   $('#check').hidden = false;
   $('#check').innerHTML = `<b>Signature check, run just now on this laptop</b>
     <div class="${original ? 'yes' : 'no'}"><span>As the unit signed it: ${pt(e.original)} bar</span><em>${original ? '✓ matches' : '✕ does not match'}</em></div>
-    <div class="${edited ? 'yes' : 'no'}"><span>After the edit: ${pt(e.edited)} bar</span><em>${edited ? '✓ matches' : '✕ does not match'}</em></div>`;
+    <div class="${edited ? 'yes' : 'no'}"><span>After the edit: ${pt(e.edited)} bar</span><em>${edited ? '✓ matches' : '✕ does not match'}</em></div>
+    <p>The original is kept here only for this demo. In use, TapasShield shows that a record was changed, not what it said before.</p>`;
 }
 
 // ------------------------------------------------------------------ panel and screens
 function renderPanel() {
   const sum = S.summary;
   const altered = sum.audit.altered.length;
-  const flagged = sum.status !== 'NO_EXCEPTIONS_RECORDED';
+  const state = sum.status === 'NO_EXCEPTIONS_RECORDED' ? 'good' : sum.status === 'NO_DATA_ARRIVING' ? 'quiet' : 'bad';
   const status = $('#status');
-  status.className = flagged ? 'bad' : 'good';
-  status.innerHTML = flagged ? 'Needs inspection' : 'No exceptions recorded';
+  status.className = state;
+  status.innerHTML = state === 'good' ? 'No exceptions recorded' : state === 'quiet'
+    ? `No data is arriving<small>Nothing received since ${clock(Math.floor(sum.silent_since))}</small>` : 'Needs inspection';
   const list = sum.exceptions.map((x) => `<li>${ALARM_TEXT[x.code] || x.code}<small>first at ${clock(x.first_ts)}</small></li>`);
   if (altered) list.unshift(`<li>Record #${sum.audit.altered[0].seq} was edited<small>signature does not match</small></li>`);
   $('#exceptions').innerHTML = list.join('');
+  const water = S.sc.id === 'lowwater';
+  $('#col').textContent = water ? 'Water' : 'Pressure';
   $('#rows').innerHTML = S.rows.slice(-6).reverse().map((r) => `
     <tr class="${r.altered ? 'edited' : r.editing ? 'editing' : r.alarms.length ? 'alarm' : ''}">
       <td>#${r.seq}</td><td>${clock(r.ts)}</td>
-      <td>${r.altered ? '—' : r.p == null ? 'no signal' : r.p.toFixed(1) + ' bar'}</td>
-      <td>${r.altered ? '—' : r.level == null ? '—' : r.level.toFixed(0) + ' %'}</td>
+      <td>${r.altered ? '—' : water ? (r.level == null ? '—' : r.level.toFixed(0) + ' %') : r.p == null ? 'no signal' : r.p.toFixed(1) + ' bar'}</td>
       <td>${r.altered ? 'edited' : r.editing ? 'changed…' : r.alarms.length ? (ALARM_TEXT[r.alarms[0]] || r.alarms[0]) : '✓ signed'}</td>
     </tr>`).join('');
   storeMark.off = S.pending === 0 || S.net;
   storeMark.node.innerHTML = `${S.pending} record${S.pending === 1 ? '' : 's'} held on the unit`;
-  $('#net').textContent = S.net ? '' : 'Nothing new can arrive: the network is down.';
-  drawScreen(P.screens.owner, 'OWNER', flagged);
-  drawScreen(P.screens.inspector, 'INSPECTOR', flagged);
+  $('#net').textContent = S.net || S.summary.status === 'NO_DATA_ARRIVING' ? '' : 'Nothing new can arrive: the network is down.';
+  drawScreen(P.screens.owner, 'OWNER', state);
+  drawScreen(P.screens.inspector, 'INSPECTOR', state);
 }
 
-function drawScreen({ c, t }, who, flagged) {
+function drawScreen({ c, t }, who, state) {
   const g = c.getContext('2d');
   g.fillStyle = '#ffffff';
   g.fillRect(0, 0, 640, 400);
-  g.fillStyle = flagged ? '#d42a12' : '#1e6b4a';
+  g.fillStyle = { good: '#1e6b4a', quiet: '#8a4b00', bad: '#d42a12' }[state];
   g.fillRect(0, 0, 640, 96);
   g.fillStyle = '#fff';
   g.font = 'bold 40px system-ui, sans-serif';
   g.fillText(who, 28, 42);
   g.font = '30px system-ui, sans-serif';
-  g.fillText(flagged ? 'Needs inspection' : 'No exceptions', 28, 82);
+  g.fillText({ good: 'No exceptions', quiet: 'No data arriving', bad: 'Needs inspection' }[state], 28, 82);
   S.rows.slice(-4).reverse().forEach((r, i) => {
     const y = 150 + i * 64;
     g.fillStyle = r.altered || r.alarms.length ? '#d42a12' : '#243447';
@@ -428,7 +475,7 @@ function renderSensors() {
     const v = value(k, S.ma[i]);
     const [tag, name] = INFO[k];
     const node = sensorLabel[k].node;
-    node.innerHTML = `<b>${tag}</b> ${name}<strong>${shown(k, v)}</strong>`;
+    node.innerHTML = `<b>${tag}</b> <span>${name}</span><strong>${shown(k, v)}</strong>`;
     node.classList.toggle('alarm', v == null || limitBroken(k, v));
   });
   cutMark.off = S.ma[0] >= 3.6;
@@ -451,6 +498,7 @@ function frame(nowMs) {
   wall += dt;
   S.now += dt;
   while (S.queue.length && S.queue[0].at <= S.now) apply(S.queue.shift());
+  if (S.pullBack !== undefined && S.now > S.pullBack) lookAt('overview');
   if (tour && S.done && S.now > S.endAt) next();
   if (S.done && S.endAt === undefined) S.endAt = S.now + 4;
 
@@ -512,6 +560,20 @@ function frame(nowMs) {
 }
 
 // ------------------------------------------------------------------ controls
+const SHOTS_USED = { cut: 1, gauge: 1, glass: 1, router: 1, server: 1 };
+function lookAt(name, forSeconds) {
+  if (view === 'device') return;
+  view = name;
+  goTo(name);
+  S.pullBack = forSeconds ? S.now + forSeconds : undefined;
+}
+function showRouter() {
+  routerLabel.node.innerHTML = S.net ? '<b>4G router</b><small>planned</small>' : '<b>✕ No network</b><small>4G router, planned</small>';
+  routerLabel.node.classList.toggle('bad', !S.net);
+}
+function dimLabels() {
+  for (const k of KEYS) sensorLabel[k].node.classList.toggle('dim', !NEEDS[S.sc.id].includes(k));
+}
 function setView(name) {
   view = name;
   if (name === 'device')
@@ -524,7 +586,7 @@ function play(i, keepTour) {
   const sc = run.scenarios[i];
   reset(sc);
   playing = true;
-  setView(STORY[sc.id].focus);
+  setView('overview');
   document.querySelectorAll('#bar button[data-i]').forEach((b) => b.classList.toggle('on', +b.dataset.i === i));
 }
 function next() {

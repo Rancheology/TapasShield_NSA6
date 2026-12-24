@@ -16,13 +16,15 @@ Open `TapasShield_simulation.html` in Edge or Chrome. It is one file and needs n
 | Space | Pause |
 | A | Play all six in order |
 
-Drag to turn the view, scroll to zoom.
+Drag to turn the view, scroll to zoom. The camera moves in on what each scenario is about, then pulls back.
 
 ## What is real and what is not
 
 Real: the firmware (run on Espressif's emulator of the ESP32-S3), the server, the signed records and the
 server's answers. `record.py` captures them into `src/run.json`, and the page replays that recording with
-long waits shortened. In scenario 6 the browser checks the recorded signature again, live.
+long waits shortened. In the outage, the "no data arriving" state is the server's own, after 60 s of silence.
+In scenario 6 the original value is kept only for the demo: the product shows that a record changed, not what
+it said before. In scenario 6 the browser checks the recorded signature again, live.
 
 Not real: the boiler, the seven sensors, the Wi-Fi, the router and the screens. No unit has been built. The
 case is a concept and is drawn enlarged, with the lid off.

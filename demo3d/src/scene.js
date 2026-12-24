@@ -49,15 +49,15 @@ export async function buildScene(renderer, assets) {
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.75;
 
-  const sun = new THREE.DirectionalLight(0xfff1da, 2.3);
-  sun.position.set(2.5, 6, 4.5);
+  const sun = new THREE.DirectionalLight(0xffedd0, 2.7);
+  sun.position.set(3.8, 5.2, 4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 5, bottom: -5, near: 1, far: 16 });
   sun.shadow.bias = -0.0002;
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = 5;
-  scene.add(sun, new THREE.HemisphereLight(0xeef6ff, 0xb8b0a0, 0.45));
+  scene.add(sun, new THREE.HemisphereLight(0xeef6ff, 0xb8b0a0, 0.32));
 
   const concreteMap = canvasTexture(1024, 1024, (g, w, h) => {
     g.fillStyle = '#b7b2a8';
@@ -73,7 +73,7 @@ export async function buildScene(renderer, assets) {
     }
     speckle(g, w, h, 16000, 70, 230);
   }, [14, 10]);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.MeshStandardMaterial({ map: concreteMap, roughness: 0.82 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.MeshStandardMaterial({ map: concreteMap, roughness: 0.62 }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
@@ -359,6 +359,35 @@ export async function buildScene(renderer, assets) {
     scene.add(line);
     dash[k] = line;
   }
+
+  // soft contact shadows, painted: they cost nothing on a weak laptop
+  const soft = canvasTexture(256, 256, (g) => {
+    g.filter = 'blur(26px)';
+    g.fillStyle = 'rgba(40,32,22,1)';
+    g.fillRect(52, 52, 152, 152);
+  });
+  const shade = (x, z, w, d, opacity) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.006, z);
+    scene.add(m);
+  };
+  shade(BX + 0.1, BZ + 0.05, 5.2, 2.9, 0.62);
+  shade(DX, DZ - 0.1, 1.9, 1.1, 0.45);
+  shade(router.x, router.z, 1.1, 0.95, 0.45);
+  shade(server.x, server.z, 1.1, 0.95, 0.45);
+  shade(2.02, 0.78, 1.15, 0.75, 0.4);
+  shade(2.86, 0.66, 1.15, 0.75, 0.4);
+  // crisper reflections on the metal
+  plant.traverse((o) => {
+    if (o.isMesh && o.material.metalness > 0.4) {
+      o.material.roughness = Math.min(o.material.roughness, 0.26);
+      o.material.envMapIntensity = 1.5;
+    }
+  });
+  shellMat.roughness = 0.3;
+  shellMat.metalness = 0.35;
+  shellMat.envMapIntensity = 1.3;
 
   return {
     scene, sensors, cables, jacket, terminal, lamp, shellMat, needle, water, GLASS_LO, GLASS_H, links, dash,

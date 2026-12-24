@@ -161,7 +161,11 @@ def outage(r):
     r.stimulus("While offline, pressure rises to 15.6 bar", HIGH_PT, HIGH_TT)
     time.sleep(12)
     r.stimulus("Pressure back to 12 bar", OK_PT, OK_TT)
-    time.sleep(12)
+    # the server itself says when a unit has gone quiet (after 60 s); wait for it and keep its answer
+    r.wait(lambda: r.get("summary")["status"] == "NO_DATA_ARRIVING", timeout=90)
+    summary = r.get("summary")
+    r.add("silent", summary=summary, after_s=round(time.time() - summary["silent_since"]))
+    time.sleep(6)
     made = lambda: max(json.loads(e["body"])["seq"] for e in r.events if e["type"] == "record")
     r.stimulus("Network is back", "@NET 1")
     r.wait(lambda: r.get("latest")["latest"]["seq"] >= made())

@@ -5,52 +5,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TapasShield simulation</title>
 <style>
-  :root { --ink:#16181b; --mute:#55524b; --line:#e3ddcf; --good:#1e6b4a; --bad:#d42a12; --warn:#8a4b00; --bg:#f6f2e9; --panel:#fffdf8; --accent:#b83a12; }
+  :root { --ink:#16181b; --mute:#55524b; --line:#e3ddcf; --good:#1e6b4a; --bad:#d42a12; --warn:#8a4b00; --bg:#f6f2e9; --panel-bg:#fffdf8; --accent:#b83a12; }
   * { box-sizing:border-box; margin:0; padding:0; }
   html,body { height:100%; overflow:hidden; }
-  body { font:15px/1.35 Archivo, "Segoe UI", system-ui, sans-serif; color:var(--ink); background:var(--bg); font-size:clamp(12px, 1.7vh, 17px); }
+  body { font:15px/1.35 Archivo, "Segoe UI", system-ui, sans-serif; color:var(--ink); background:var(--bg); font-size:clamp(13px, 2vh, 24px); }
   #view { position:fixed; inset:0; width:100vw; height:100vh; display:block; touch-action:none; }
   #labels, #leads { position:fixed; inset:0; pointer-events:none; }
   #leads { width:100vw; height:100vh; }
   #leads line { stroke:#40566d; stroke-width:1.2; opacity:.65; }
   #leads circle { fill:#40566d; }
-  .tag { position:absolute; left:0; top:0; white-space:nowrap; background:rgba(255,253,248,.96); border:1px solid var(--line); border-radius:.55em; padding:.28em .6em; box-shadow:0 2px 8px rgba(20,40,60,.12); text-align:center; font-size:.86em; }
+  .tag { position:absolute; left:0; top:0; white-space:nowrap; background:rgba(255,253,248,.96); border:1px solid var(--line); border-radius:.55em; padding:.28em .6em; box-shadow:0 2px 8px rgba(20,40,60,.12); text-align:center; font-size:1em; transition:opacity .4s; }
   .tag b { font-weight:700; } .tag small { display:block; color:var(--mute); font-size:.82em; }
-  .tag.sensor strong { display:block; font-size:1.3em; font-variant-numeric:tabular-nums; }
+  .tag.sensor.dim { opacity:.55; font-size:.8em; padding:.15em .45em; }
+  .tag.sensor.dim:not(.alarm) { font-size:.8em; } .tag.sensor.dim strong, .tag.sensor.dim span { display:none; }
+  .tag.sensor strong { display:block; font-size:1.6em; font-variant-numeric:tabular-nums; }
   .tag.sensor.alarm { background:var(--bad); border-color:var(--bad); color:#fff; }
   .tag.thing { border-color:#c9bfa8; }
   .tag.quiet { color:var(--mute); font-size:.74em; }
   .tag.term { padding:.1em .4em; font-weight:700; font-size:.8em; background:#16181b; color:#fff; border:0; }
+  .tag.bad small { color:#fff; }
   .tag.bad { background:var(--bad); color:#fff; border-color:var(--bad); font-weight:700; }
   .tag.warn { background:#fff3d6; border-color:#e5b450; color:var(--warn); font-weight:700; }
   header { position:fixed; left:1.1em; top:.9em; pointer-events:none; }
-  header h1 { font-weight:800; font-size:1.75em; letter-spacing:-.01em; }
-  header .sim { display:inline-block; margin-top:.25em; background:#fff3d6; color:#7a4a00; border:1px solid #e5b450; border-radius:.4em; padding:.1em .55em; font-weight:700; font-size:.82em; letter-spacing:.06em; }
-  header p { color:var(--mute); font-size:.74em; max-width:17em; margin-top:.35em; background:rgba(255,253,248,.9); border-radius:.5em; padding:.3em .5em; }
+  header h1 { background:rgba(255,253,248,.9); border-radius:.3em; padding:0 .25em; width:max-content; font-weight:800; font-size:1.75em; letter-spacing:-.01em; }
+  header .sim { font-size:1em !important; display:inline-block; margin-top:.25em; background:#fff3d6; color:#7a4a00; border:1px solid #e5b450; border-radius:.4em; padding:.1em .55em; font-weight:700; font-size:.82em; letter-spacing:.06em; }
+  header p { color:var(--ink); font-size:.92em; max-width:16em; margin-top:.35em; background:rgba(255,253,248,.9); border-radius:.5em; padding:.3em .5em; }
   #caption { position:fixed; top:.9em; left:calc((100vw - var(--panel)) / 2); transform:translateX(-50%); width:min(34em, 48vw); background:rgba(255,253,248,.96); border-radius:.8em; box-shadow:0 6px 24px rgba(20,40,60,.14); padding:.6em 1.1em .75em; text-align:center; pointer-events:none; }
   #caption b { display:block; font-size:1.4em; font-weight:800; } #caption span { display:block; color:#3c3a35; }
   #caption.in { animation:in .45s ease-out; }
   @keyframes in { from { opacity:0; margin-top:-8px; } to { opacity:1; margin-top:0; } }
-  :root { --panel:clamp(270px, 24vw, 440px); }
+  :root { --panel:clamp(300px, 27vw, 560px); }
   #panel { position:fixed; right:.8em; top:.8em; bottom:5em; width:var(--panel); background:rgba(255,253,248,.97); border:1px solid var(--line); border-radius:.9em; box-shadow:0 8px 30px rgba(20,40,60,.14); padding:.9em; display:flex; flex-direction:column; gap:.65em; overflow:hidden; }
-  #panel h2 { font-size:1.1em; } #panel h2 small { display:block; color:var(--mute); font-weight:400; font-size:.78em; }
+  #panel h2 { font-size:1.2em; } #panel h2 small { display:block; color:var(--mute); font-weight:400; font-size:.78em; }
   #status { border-radius:.5em; padding:.5em .7em; font-weight:700; font-size:1.2em; color:#fff; text-align:center; }
+  #status small { display:block; font-weight:400; font-size:.72em; }
+  #status.quiet { background:var(--warn); }
   #status.good { background:var(--good); } #status.bad { background:var(--bad); }
   #exceptions { list-style:none; } #exceptions li { border-left:4px solid var(--bad); padding:.15em .6em; margin-bottom:.3em; font-weight:600; }
   #exceptions small { display:block; font-weight:400; color:var(--mute); font-size:.8em; }
-  table { width:100%; border-collapse:collapse; font-size:.8em; font-variant-numeric:tabular-nums; }
+  table { width:100%; border-collapse:collapse; font-size:1em; font-variant-numeric:tabular-nums; }
   th { text-align:left; color:var(--mute); font-weight:600; padding:.25em .2em; border-bottom:1px solid var(--line); }
   td { padding:.34em .2em; border-bottom:1px solid #edf1f5; }
   tr.alarm td { background:#fdeceb; color:#8f1d16; font-weight:600; }
   tr.editing td { background:#fff3d6; font-weight:700; }
   tr.edited td { background:var(--bad); color:#fff; font-weight:700; }
   #net { color:var(--warn); font-weight:700; font-size:.85em; }
-  #check { border:2px solid var(--ink); border-radius:.6em; padding:.55em .65em; font-size:.85em; }
+  #check { position:fixed; left:calc((100vw - var(--panel)) / 2); bottom:5.2em; transform:translateX(-50%); width:min(30em, 56vw); background:var(--panel-bg); border:3px solid var(--ink); border-radius:.7em; padding:.8em 1em; font-size:1.2em; box-shadow:0 10px 40px rgba(20,40,60,.25); }
+  #check[hidden] { display:none; }
+  #check p { font-size:.78em; color:var(--mute); margin-top:.6em; }
   #check div { display:flex; justify-content:space-between; gap:.5em; margin-top:.35em; padding:.25em .4em; border-radius:.35em; }
   #check .yes { background:#e2f4ef; color:var(--good); } #check .no { background:#fdeceb; color:var(--bad); }
   #check em { font-style:normal; font-weight:700; white-space:nowrap; }
   #bar { position:fixed; left:.8em; right:.8em; bottom:.8em; display:flex; gap:.5em; justify-content:center; }
-  button { font:inherit; font-weight:600; color:var(--ink); background:#fff; border:1px solid var(--line); border-radius:.6em; padding:.6em .9em; cursor:pointer; box-shadow:0 2px 8px rgba(20,40,60,.1); white-space:nowrap; }
+  button { font:inherit; font-size:.86em; font-weight:600; color:var(--ink); background:#fff; border:1px solid var(--line); border-radius:.6em; padding:.6em .9em; cursor:pointer; box-shadow:0 2px 8px rgba(20,40,60,.1); white-space:nowrap; }
   button:hover { border-color:#7f99b3; }
   button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
   button.plain { background:#f0eadc; }
@@ -65,17 +72,17 @@
 <header>
   <h1>TapasShield</h1>
   <div class="sim">SIMULATION</div>
-  <p>Unit not built yet. Recorded run of the real firmware (emulated chip) and real server. Boiler, sensors and network are simulated. Waits are shortened.</p>
+  <p>Unit not built yet. Real firmware and server, recorded. Boiler, sensors and network simulated. Waits shortened.</p>
 </header>
 <div id="caption"></div>
 <aside id="panel">
   <h2>Shared record<small>What the owner and the inspector see</small></h2>
   <div id="status"></div>
   <ul id="exceptions"></ul>
-  <table><thead><tr><th>No.</th><th>Time</th><th>Pressure</th><th>Water</th><th>Result</th></tr></thead><tbody id="rows"></tbody></table>
+  <table><thead><tr><th>No.</th><th>Time</th><th id="col">Pressure</th><th>Result</th></tr></thead><tbody id="rows"></tbody></table>
   <div id="net"></div>
-  <div id="check" hidden></div>
 </aside>
+<div id="check" hidden></div>
 <nav id="bar"></nav>
 <div id="loading">Loading the plant…</div>
 </body>
