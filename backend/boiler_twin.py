@@ -1,5 +1,5 @@
 """
-TapasShield Industrial IIoT Boiler Digital Twin (NSA 6.0)
+TapasShield Boiler Simulator (NSA 6.0)
 Thermodynamic Digital Twin & 4-20mA Industrial Current Engine.
 
 Uses real IAPWS-IF97 steam tables to compute exact saturation thermodynamics,
@@ -32,7 +32,7 @@ class BoilerDigitalTwin:
         "FT_101": {"name": "FT-101 Feedwater/Steam Flow", "min": 0.0, "max": 5000.0, "unit": "kg/hr"},
         "LT_101": {"name": "LT-101 Drum Water Level", "min": 0.0, "max": 100.0, "unit": "%"},
         "AT_101": {"name": "AT-101 Blowdown TDS", "min": 0.0, "max": 5000.0, "unit": "ppm"},
-        "AT_102": {"name": "AT-102 Boiler Water pH", "min": 0.0, "max": 14.0, "unit": "pH"},
+        "AT_102": {"name": "AT-102 Flue Gas Oxygen", "min": 0.0, "max": 25.0, "unit": "%"},
     }
 
     SHUNT_RESISTOR_OHMS = 150.0
@@ -42,7 +42,6 @@ class BoilerDigitalTwin:
     def __init__(self, boiler_id: str = "DEMO-BOILER-01"):
         self.boiler_id = boiler_id
         self.pressure_bar = self.NORMAL_PRESSURE_BAR
-        self.scale_thickness_mm = 0.0
         self.drum_water_level_pct = 65.0
         self.mass_flow_kgh = self.RATED_FLOW_KG_H
         self.co2_pct = 12.5
@@ -56,8 +55,6 @@ class BoilerDigitalTwin:
         self.resistor_spoof_active = False
         self.spoofed_pressure_bar = 10.0
         self.spoofed_steam_temp_c = 212.0
-        self.scale_buildup_active = False
-        self.scale_ramp_rate = 0.02  # mm per tick in 100x speed
         self.overpressure_active = False
 
         self.tick_count = 0
@@ -141,9 +138,6 @@ class BoilerDigitalTwin:
         self.tick_count += 1
 
         # 1. Update Scenario States
-        if self.scale_buildup_active:
-            self.scale_thickness_mm = min(2.5, self.scale_thickness_mm + self.scale_ramp_rate)
-
         if self.overpressure_active:
             # Overpressure spike to 15.6 bar and water level drops to 18%
             self.pressure_bar = round(15.60 + (random.random() - 0.5) * 0.06, 3)
@@ -161,8 +155,7 @@ class BoilerDigitalTwin:
         steam_temp_c = round(t_sat + 0.8 + (math.cos(self.tick_count * 0.18) * 0.2), 2)
 
         # Stack Temp TT-102 per specification:
-        # T_stack = T_sat + 32.0 + 38.5 * d_scale
-        base_stack_delta = 32.0 + (38.5 * self.scale_thickness_mm)
+        base_stack_delta = 32.0
         stack_temp_c = round(t_sat + base_stack_delta + ((random.random() - 0.5) * 0.2), 2)
 
         # 3. Apply Resistor Spoof if active
@@ -186,7 +179,7 @@ class BoilerDigitalTwin:
         ft101_ma = self.value_to_4_20ma(self.mass_flow_kgh, 0.0, 5000.0)
         lt101_ma = self.value_to_4_20ma(self.drum_water_level_pct, 0.0, 100.0)
         at101_ma = self.value_to_4_20ma(self.tds_ppm, 0.0, 5000.0)
-        at102_ma = self.value_to_4_20ma(self.ph_level, 0.0, 14.0)
+        at102_ma = self.value_to_4_20ma(self.o2_pct, 0.0, 25.0)
 
         # 5. Quantize to 16-bit ADS1115 ADC counts
         adc_counts = {
@@ -225,7 +218,6 @@ class BoilerDigitalTwin:
             "co2_pct": self.co2_pct,
             "o2_pct": self.o2_pct,
             "ambient_temp_c": self.ambient_temp_c,
-            "scale_thickness_mm": round(self.scale_thickness_mm, 3),
             "loop_currents_ma": loop_currents,
             "adc_counts": adc_counts,
             "is_fixed_resistor_clamp": is_fixed_resistor_clamp,
@@ -235,23 +227,12 @@ class BoilerDigitalTwin:
     def reset_to_normal(self):
         """Resets all simulation parameters and fault states to normal operating point."""
         self.pressure_bar = self.NORMAL_PRESSURE_BAR
-        self.scale_thickness_mm = 0.0
         self.drum_water_level_pct = 65.0
         self.mass_flow_kgh = self.RATED_FLOW_KG_H
         self.co2_pct = 12.5
         self.o2_pct = 4.2
         self.tds_ppm = 2100.0
         self.ph_level = 9.8
-        self.wire_cut_pt101 = False
-        self.resistor_spoof_active = False
-        self.scale_buildup_active = False
-        self.overpressure_active = False
-
-    def trigger_scale_buildup(self):
-        """Accelerates scale buildup from 1.15 mm to 1.8 mm+ for rapid 100x live demonstration."""
-        self.scale_thickness_mm = 1.15
-        self.scale_ramp_rate = 0.12
-        self.scale_buildup_active = True
         self.wire_cut_pt101 = False
         self.resistor_spoof_active = False
         self.overpressure_active = False
@@ -261,7 +242,6 @@ class BoilerDigitalTwin:
         self.overpressure_active = True
         self.wire_cut_pt101 = False
         self.resistor_spoof_active = False
-        self.scale_buildup_active = False
 
     def trigger_wire_cut(self):
         """Simulates physical wire cut on PT-101 loop transmitter (0.00 mA)."""

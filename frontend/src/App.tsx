@@ -301,7 +301,8 @@ export default function App() {
       )}
 
       {/* 3. Main Workspace Cockpit */}
-      <main className="flex-1 max-w-[1920px] w-full mx-auto p-4 sm:p-6 space-y-6">
+      {/* Simulator text is 9-12 px by design; zoom the whole page so it reads on a projector. */}
+      <main className="flex-1 max-w-[1920px] w-full mx-auto p-4 sm:p-6 space-y-6" style={isSimulator ? { zoom: 1.4 } : undefined}>
         {/* Animated SVG P&ID Digital Twin (Shared Across Operator & Inspector Views) */}
         {isSimulator && (
           <p className="px-4 py-2 rounded-lg border border-amber-500 bg-amber-950/50 text-amber-200 text-sm font-semibold">
@@ -322,7 +323,7 @@ export default function App() {
         {/* Tab 0: Dual Split-Screen Live Sync (HERO VIEW) */}
         {activeTab === 'split' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+            <div className="grid grid-cols-1 gap-6 items-start">
               {/* Left Column: Plant operator */}
               <div className="space-y-6 bg-gray-900/90 p-5 rounded-2xl border border-emerald-500/40 shadow-2xl">
                 <div className="flex flex-wrap items-center justify-between pb-3 border-b border-gray-800 gap-2">
@@ -356,7 +357,7 @@ export default function App() {
                 />
               </div>
 
-              {/* Right Column: State & Central Govt Inspector Online Register */}
+              {/* Right Column: Inspector view */}
               <div className="space-y-6 bg-gray-900/90 p-5 rounded-2xl border border-cyan-500/40 shadow-2xl">
                 <div className="flex flex-wrap items-center justify-between pb-3 border-b border-gray-800 gap-2">
                   <div className="flex items-center gap-2.5">

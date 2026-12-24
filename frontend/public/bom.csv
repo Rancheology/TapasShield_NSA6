@@ -7,7 +7,7 @@ C1,1,10uF 100V,C_1210_3225Metric,100 V X7R
 PS1,1,R-78HB3.3-0.5,Converter_DCDC_RECOM_R-78HB-0.5_THT,"RECOM, 9-72 V in, 3.3 V 0.5 A out"
 C2,1,22uF 10V,C_0805_2012Metric,X5R
 C3 C4 C5 C6 C7 C8 C9 C10 C11 C12 C13 C15 C17,13,100nF,C_0603_1608Metric,X7R
-F2,1,0.2A 60V PTC,Fuse_1812_4532Metric,"Bourns MF-MSMF020/60, loop supply"
+F2,1,0.3A 60V PTC,Fuse_1812_4532Metric,"Bourns MF-MSMF030/60X, loop supply"
 J2,1,PT101,"TerminalBlock_Phoenix_MKDS-1,5-3-5.08_1x03_P5.08mm_Horizontal","Phoenix MKDS 1,5/3-5,08: +24V, IN, 0V"
 D3 D4 D5 D6 D7 D8 D9,7,SMAJ33A,D_SMA,Surge clamp
 F3 F4 F5 F6 F7 F8 F9,7,0.1A 60V PTC,Fuse_1812_4532Metric,"Bourns MF-MSMF010, protects the shunt"
@@ -32,7 +32,7 @@ SW1,1,RESET,SW_SPST_PTS645Sx43SMTR92,C&K PTS645
 SW2,1,BOOT,SW_SPST_PTS645Sx43SMTR92,C&K PTS645
 J9,1,USB-B,USB_B_OST_USB-B1HSxx_Horizontal,OST USB-B1HSxx
 U5,1,USBLC6-2SC6,SOT-23-6,"ST, USB ESD protection"
-J10,1,TAMPER SW,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",Lid switch: closed to 0V means tampered
+J10,1,TAMPER SW,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",Lid switch: closed to 0V while shut; open means tampered
 D17,1,GREEN,LED_0805_2012Metric,0805 lamp
 D18,1,RED,LED_0805_2012Metric,0805 lamp
 (off board),as needed,"4-20 mA loop isolator/splitter, DIN rail",-,Required for any loop that already feeds a controller or indicator

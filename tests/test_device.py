@@ -163,6 +163,7 @@ int main() {
     assert(faultBits(ma, false, 15) == ((1u << 0) | (1u << 5)));
     float hot[CHANNELS] = {12, 12, 12, 12, 12, 12, 12};  // 12.5 bar
     assert((faultBits(hot, false, 10.5f) & 128) && !(faultBits(hot, false, 15) & 128));
+    assert(isTampered(1) && !isTampered(0));
     unsigned seen = 0;
     assert(shouldRecord(0, true, seen) && !shouldRecord(0, false, seen));
     assert(shouldRecord(128, false, seen));                                     // fault appears: at once
@@ -247,3 +248,12 @@ def test_wrong_types_in_a_signed_record_are_rejected(setup, extra):
     with pytest.raises(Rejected) as e:
         store.ingest(raw, key.sign(raw.encode(), ec.ECDSA(hashes.SHA256())).hex())
     assert e.value.status == 422
+
+
+def test_offline_boiler_does_not_read_as_fine(setup):
+    store, key = setup
+    send(store, key, 1, GENESIS)
+    assert store.summary("B1")["silent_since"] is None
+    store.db.execute("UPDATE records SET received_at = received_at - 120")
+    summary = store.summary("B1")
+    assert summary["status"] == "NO_DATA_ARRIVING" and summary["silent_since"]

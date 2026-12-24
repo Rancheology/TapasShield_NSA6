@@ -2,7 +2,7 @@
 TapasShield Inspector Ledger (NSA 6.0)
 Immutable Zero-Trust Hash-Chained Telemetry Ledger & Cryptographic Verifier.
 
-Maintains an immutable chain of signed telemetry blocks from the Edge SIL Node.
+Maintains an immutable chain of signed telemetry blocks from the Edge Node.
 Every block is verified using:
 1. Canonical SHA-256 hash recomputation.
 2. Previous block hash pointer chaining.
@@ -64,7 +64,7 @@ class LedgerBlock:
 
 class InspectorLedger:
     """
-    Government Inspector Immutable Ledger Registry.
+    In-memory ledger of the simulator's records.
     Guarantees non-repudiation and detects data tampering at rest or in transit.
     """
 
@@ -237,7 +237,7 @@ class InspectorLedger:
         """
         Simulates an unauthorized database insider attack:
         Modifies a historical record's pressure from 15.6 bar to 11.5 bar (or target)
-        without having the ATECC608B private key to sign the modification.
+        without having the private key to sign the modification.
         """
         if not self.blocks:
             return {"success": False, "message": "Ledger is empty, cannot tamper."}
@@ -296,8 +296,7 @@ class InspectorLedger:
 
     def generate_eodb_certificate(self, edge_node=None, latest_snapshot=None) -> Dict[str, Any]:
         """
-        Dynamically generates a cryptographically verifiable IBR Form-VI Digital
-        Compliance & EODB Green-Channel Certificate for the monitored boiler.
+        Signed monitoring summary for the simulated boiler. Not a certificate.
         """
         found = self.exceptions()
         is_approved = bool(self.blocks) and not found["reasons"]
@@ -307,7 +306,7 @@ class InspectorLedger:
         seq_count = len(self.blocks)
 
         pub_key_pem = edge_node.get_public_key_pem() if edge_node else ""
-        pub_key_fp = hashlib.sha256(pub_key_pem.encode("utf-8")).hexdigest()[:16].upper() if pub_key_pem else "ATECC608B-HW-ROOT"
+        pub_key_fp = hashlib.sha256(pub_key_pem.encode("utf-8")).hexdigest()[:16].upper() if pub_key_pem else "NO-KEY"
 
         now_iso = datetime.now(timezone.utc).isoformat()
 
@@ -318,10 +317,8 @@ class InspectorLedger:
             "eodb_green_channel_status": status,
             "automated_renewal_eligible": is_approved,
             "boiler_registration_id": "DEMO-BOILER-01",
-            "owner_msme_name": "Vellore Leather Synthetics & Tannery Cluster Pvt. Ltd.",
-            "state_directorate": "Directorate of Boilers, Govt. of Tamil Nadu",
-            "central_oversight": "Central Boilers Board (CBB) / DPIIT, Ministry of Commerce & Industry",
-            "location": "SIPCOT Industrial Complex, Ranipet / Vellore, Tamil Nadu - 632403",
+            "owner_msme_name": "Sample plant A",
+            "location": "Sample location",
             "boiler_rating": {
                 "type": "Industrial Fire-Tube Steam Boiler",
                 "fuel_type": "Biomass Pellets / Coal",
@@ -360,8 +357,8 @@ class InspectorLedger:
 
     def get_national_registry(self, live_telemetry=None, live_diagnostics=None, live_crypto=None) -> Dict[str, Any]:
         """
-        Returns multi-state live national registry across Indian industrial clusters
-        for DPIIT and Central Boilers Board oversight.
+        Returns a sample multi-boiler table (only the first row is the simulator)
+        
         """
         pressure = 12.0
         stack_temp = 248.5
@@ -375,15 +372,15 @@ class InspectorLedger:
         found = self.exceptions()
         node1_compliant = not found["reasons"]
         node1_crypto = "TAMPER_BREACH" if found["altered"] else "VERIFIED"
-        node1_eodb = "AUTO-COMPLIANT" if node1_compliant else "INSPECTOR_HOLD"
+        node1_eodb = "NO EXCEPTIONS" if node1_compliant else "INSPECTOR_HOLD"
 
         nodes = [
             {
                 "registration_id": "DEMO-BOILER-01",
-                "cluster_name": "Vellore Leather & Chemicals",
+                "cluster_name": "Sample cluster A",
                 "state": "Tamil Nadu",
                 "state_code": "TN",
-                "owner_msme": "Vellore Leather Synthetics & Tannery Ltd.",
+                "owner_msme": "Sample plant A",
                 "fuel_type": "Biomass / Coal",
                 "mawp_bar": 15.0,
                 "current_pressure_bar": round(pressure, 2),
@@ -397,17 +394,17 @@ class InspectorLedger:
             },
             {
                 "registration_id": "DEMO-BOILER-02",
-                "cluster_name": "Tiruppur Textile Dyeing Cluster",
+                "cluster_name": "Sample cluster B",
                 "state": "Tamil Nadu",
                 "state_code": "TN",
-                "owner_msme": "Sri Murugan Tex-Dyeing Mills",
+                "owner_msme": "Sample plant B",
                 "fuel_type": "Lignite / Briquettes",
                 "mawp_bar": 12.0,
                 "current_pressure_bar": 9.85,
                 "stack_temp_c": 236.4,
                 "efficiency_pct": 84.1,
                 "crypto_chain_status": "VERIFIED",
-                "eodb_inspection_status": "AUTO-COMPLIANT",
+                "eodb_inspection_status": "NO EXCEPTIONS",
                 "is_live_sil_stream": False,
                 "is_sample_data": True,
                 "last_audit_ts": "Sample data",
@@ -415,17 +412,17 @@ class InspectorLedger:
             },
             {
                 "registration_id": "DEMO-BOILER-03",
-                "cluster_name": "Surat Chemical Processing Zone",
+                "cluster_name": "Sample cluster C",
                 "state": "Gujarat",
                 "state_code": "GJ",
-                "owner_msme": "Gujarat PetroChem Synthetics LLP",
+                "owner_msme": "Sample plant C",
                 "fuel_type": "Natural Gas",
                 "mawp_bar": 16.0,
                 "current_pressure_bar": 13.45,
                 "stack_temp_c": 251.2,
                 "efficiency_pct": 82.6,
                 "crypto_chain_status": "VERIFIED",
-                "eodb_inspection_status": "AUTO-COMPLIANT",
+                "eodb_inspection_status": "NO EXCEPTIONS",
                 "is_live_sil_stream": False,
                 "is_sample_data": True,
                 "last_audit_ts": "Sample data",
@@ -433,17 +430,17 @@ class InspectorLedger:
             },
             {
                 "registration_id": "DEMO-BOILER-04",
-                "cluster_name": "Pune Auto Ancillary & Pharma",
+                "cluster_name": "Sample cluster D",
                 "state": "Maharashtra",
                 "state_code": "MH",
-                "owner_msme": "Chakan Precision AutoCast Ltd.",
+                "owner_msme": "Sample plant D",
                 "fuel_type": "Biomass",
                 "mawp_bar": 10.0,
                 "current_pressure_bar": 8.15,
                 "stack_temp_c": 224.8,
                 "efficiency_pct": 85.9,
                 "crypto_chain_status": "VERIFIED",
-                "eodb_inspection_status": "AUTO-COMPLIANT",
+                "eodb_inspection_status": "NO EXCEPTIONS",
                 "is_live_sil_stream": False,
                 "is_sample_data": True,
                 "last_audit_ts": "Sample data",
@@ -451,17 +448,17 @@ class InspectorLedger:
             },
             {
                 "registration_id": "DEMO-BOILER-05",
-                "cluster_name": "Ludhiana Heavy Engineering",
+                "cluster_name": "Sample cluster E",
                 "state": "Punjab",
                 "state_code": "PB",
-                "owner_msme": "Punjab Forging & Fasteners Works",
+                "owner_msme": "Sample plant E",
                 "fuel_type": "Coal",
                 "mawp_bar": 18.0,
                 "current_pressure_bar": 14.20,
                 "stack_temp_c": 260.5,
                 "efficiency_pct": 81.5,
                 "crypto_chain_status": "VERIFIED",
-                "eodb_inspection_status": "AUTO-COMPLIANT",
+                "eodb_inspection_status": "NO EXCEPTIONS",
                 "is_live_sil_stream": False,
                 "is_sample_data": True,
                 "last_audit_ts": "Sample data",
@@ -469,13 +466,12 @@ class InspectorLedger:
             },
         ]
 
-        compliant_count = sum(1 for n in nodes if n["eodb_inspection_status"] == "AUTO-COMPLIANT")
+        compliant_count = sum(1 for n in nodes if n["eodb_inspection_status"] == "NO EXCEPTIONS")
         total_count = len(nodes)
 
         return {
             "registry_title": "Boiler Monitoring Grid (demonstration)",
-            "oversight_authority": "Central Boilers Board (DPIIT, Ministry of Commerce & Industry)",
-            "statutory_mandate": "None. Proposed register; other clusters are sample data.",
+            "note": "None. Proposed register; other clusters are sample data.",
             "summary": {
                 "total_registered_clusters": 5,
                 "active_states": ["Tamil Nadu", "Gujarat", "Maharashtra", "Punjab"],

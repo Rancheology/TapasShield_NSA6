@@ -1,12 +1,12 @@
 """
-TapasShield Edge SIL Node (NSA 6.0)
-ATECC608B Hardware Security Emulation & Signal Conditioning.
+TapasShield Edge Node (NSA 6.0)
+Software emulation of a security chip & Signal Conditioning.
 
 Implements:
 1. Reconstructing physical engineering units from raw ADS1115 ADC counts over 150-ohm shunt.
 2. Wire-Cut / Loop Open-Circuit Check (I < 3.6 mA).
 3. Thermodynamic Cross-Correlation Spoof Check (|T_steam - T_sat(P)| > 5.0 °C or zero variance clamp).
-4. Statutory Safety Check (P > 15.0 bar MAWP or Water Level < 25.0%).
+4. Limit Check (P > 15.0 bar MAWP or Water Level < 25.0%).
 5. Monotonic Hash-Chaining (SHA-256) & NIST P-256 (secp256r1) ECDSA Digital Signing.
 """
 
@@ -21,9 +21,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from iapws import IAPWS97
 
 
-class EdgeSILNode:
+class EdgeNode:
     """
-    Edge Safety Integrity Level (SIL) Node with Hardware Cryptographic Element (ATECC608B).
+    Simulated edge node; signs with a software key.
     """
 
     GENESIS_HASH = "0" * 64
@@ -36,7 +36,7 @@ class EdgeSILNode:
         self.seq_no = 0
         self.prev_hash = self.GENESIS_HASH
 
-        # Provision real NIST P-256 (secp256r1) Keypair (mimics ATECC608B Slot 0)
+        # Provision real NIST P-256 (secp256r1) Keypair (software key)
         if private_key is None:
             self._private_key = ec.generate_private_key(ec.SECP256R1())
         else:
@@ -94,7 +94,7 @@ class EdgeSILNode:
 
     def process_raw_telemetry(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Processes incoming raw ADC counts and physical state, conducts edge SIL security
+        Processes incoming raw ADC counts and physical state, conducts edge security
         checks, serializes canonical payload, and generates SHA-256 hash-chain + ECDSA signature.
         """
         self.seq_no += 1
@@ -110,7 +110,7 @@ class EdgeSILNode:
         ft101_rec = self.reconstruct_from_adc(adc_counts.get("FT_101", 0), 0.0, 5000.0)
         lt101_rec = self.reconstruct_from_adc(adc_counts.get("LT_101", 0), 0.0, 100.0)
         at101_rec = self.reconstruct_from_adc(adc_counts.get("AT_101", 0), 0.0, 5000.0)
-        at102_rec = self.reconstruct_from_adc(adc_counts.get("AT_102", 0), 0.0, 14.0)
+        at102_rec = self.reconstruct_from_adc(adc_counts.get("AT_102", 0), 0.0, 25.0)
 
         # Sign what the ADC saw, not what the simulator knows. Records without counts (tests) pass values in.
         def measured(channel, key, reconstructed):
@@ -122,10 +122,9 @@ class EdgeSILNode:
         measured_flow = measured("FT_101", "mass_flow_kgh", ft101_rec)
         measured_water_level = measured("LT_101", "drum_water_level_pct", lt101_rec)
         measured_tds = measured("AT_101", "tds_ppm", at101_rec)
-        measured_ph = measured("AT_102", "ph_level", at102_rec)
-        scale_thickness = raw_data.get("scale_thickness_mm", 0.0)
+        measured_ph = raw_data.get("ph_level", 0.0)  # simulator only: no pH input on the board
         co2_pct = raw_data.get("co2_pct", 12.5)
-        o2_pct = raw_data.get("o2_pct", 4.2)
+        o2_pct = measured("AT_102", "o2_pct", at102_rec) if "AT_102" in adc_counts else raw_data.get("o2_pct", 4.2)
 
         # Update pressure history for variance analysis
         self.pressure_history.append(measured_pressure)
@@ -158,9 +157,9 @@ class EdgeSILNode:
         else:
             tamper_status = "SECURE_VERIFIED"
 
-        # 4. Hardware Security Check 3: Statutory Safety Check (MAWP & Low Water)
+        # 4. Hardware Security Check 3: Limit Check (MAWP & Low Water)
         if (measured_pressure > 15.0) or (measured_water_level < 25.0):
-            safety_violation = "IBR_CRITICAL_VIOLATION"
+            safety_violation = "CRITICAL_LIMIT_VIOLATION"
         else:
             safety_violation = "NORMAL"
 
@@ -179,7 +178,6 @@ class EdgeSILNode:
             "ph_level": round(measured_ph, 2),
             "co2_pct": round(co2_pct, 2),
             "o2_pct": round(o2_pct, 2),
-            "scale_thickness_mm": round(scale_thickness, 3),
             "loop_currents_ma": {k: round(v, 4) for k, v in loop_currents.items()},
             "adc_counts": adc_counts,
             "tamper_status": tamper_status,
@@ -218,7 +216,7 @@ class EdgeSILNode:
         return packet
 
     def sign_canonical_payload(self, payload: Dict[str, Any]) -> str:
-        """Signs any dictionary payload using RFC 8785 canonical JSON and the ATECC608B private key."""
+        """Signs any dictionary payload using RFC 8785 canonical JSON and the simulator's software key."""
         canonical_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         signature_der = self._private_key.sign(
             canonical_bytes,

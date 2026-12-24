@@ -17,7 +17,7 @@ import math
 from iapws import IAPWS97
 
 from backend.boiler_twin import BoilerDigitalTwin
-from backend.edge_sil_node import EdgeSILNode
+from backend.edge_node import EdgeNode
 from backend.inspector_ledger import InspectorLedger
 from backend.predictive_engine import PredictiveEngine
 
@@ -26,7 +26,7 @@ def test_iapws_saturation_physics():
     """
     Test 1: Real IAPWS-IF97 thermodynamics.
     Verifies that at 12.0 bar absolute (1.2 MPa), T_sat is ~187.96 °C and h_fg is accurate.
-    Verifies stack temperature calculation under clean and scaled tube conditions.
+    Verifies stack temperature calculation under clean tube conditions.
     """
     p_bar = 12.0
     sat = BoilerDigitalTwin.calculate_saturation_properties(p_bar)
@@ -40,13 +40,6 @@ def test_iapws_saturation_physics():
     state = twin.step()
     t_sat = state["t_sat_c"]
     assert abs(state["stack_temp_c"] - (t_sat + 32.0)) < 1.0
-
-    # Verify scaled tube stack temp: T_stack = T_sat + 32.0 + 38.5 * d_scale
-    twin.scale_thickness_mm = 1.0
-    state_scaled = twin.step()
-    expected_stack = t_sat + 32.0 + 38.5 * 1.0
-    assert abs(state_scaled["stack_temp_c"] - expected_stack) < 1.5
-
 
 def test_4_20ma_conversion_and_adc_quantization():
     """
@@ -68,7 +61,7 @@ def test_4_20ma_conversion_and_adc_quantization():
     assert abs(adc_counts - 14015) <= 2, f"Expected ~14015 counts, got {adc_counts}"
 
     # Verify Edge AFE reconstruction
-    rec = EdgeSILNode.reconstruct_from_adc(adc_counts, min_p, max_p)
+    rec = EdgeNode.reconstruct_from_adc(adc_counts, min_p, max_p)
     assert abs(rec["value"] - p_val) < 0.05, f"Reconstructed {rec['value']} bar != {p_val} bar"
     assert abs(rec["current_ma"] - current_ma) < 0.05
 
@@ -82,10 +75,10 @@ def test_wire_cut_loop_open_circuit():
     """
     Test 3: Wire-cut / open-circuit detection.
     When a transmitter cable is severed, loop current drops below 3.6 mA (0.0 mA).
-    The Edge SIL Node must detect this and flag CRITICAL_LOOP_OPEN_CIRCUIT.
+    The Edge Node must detect this and flag CRITICAL_LOOP_OPEN_CIRCUIT.
     """
     twin = BoilerDigitalTwin()
-    edge = EdgeSILNode()
+    edge = EdgeNode()
     ledger = InspectorLedger(public_key=edge.get_public_key())
 
     twin.trigger_wire_cut()
@@ -108,10 +101,10 @@ def test_thermodynamic_cross_correlation_spoof_detection():
     If an adversary clamps the pressure sensor to a fixed 10.0 bar (where T_sat ~ 179.9 °C)
     while the steam temperature climbs to 212.0 °C:
     Discrepancy |212.0 - 179.9| = 32.1 °C > 5.0 °C threshold.
-    The Edge SIL Node must flag SYNTHETIC_RESISTOR_SPOOF_DETECTED.
+    The Edge Node must flag SYNTHETIC_RESISTOR_SPOOF_DETECTED.
     """
     twin = BoilerDigitalTwin()
-    edge = EdgeSILNode()
+    edge = EdgeNode()
 
     twin.trigger_resistor_spoof()
     state = twin.step()
@@ -120,7 +113,7 @@ def test_thermodynamic_cross_correlation_spoof_detection():
     assert packet["payload"]["tamper_status"] == "SYNTHETIC_RESISTOR_SPOOF_DETECTED"
 
     # A clamp that happens to agree with the temperature is still caught: a live signal never sits perfectly still
-    edge2 = EdgeSILNode()
+    edge2 = EdgeNode()
     twin2 = BoilerDigitalTwin()
     frozen = twin2.step()
     for _ in range(10):
@@ -135,7 +128,7 @@ def test_ecdsa_sha256_hashchain_verification():
     and a cryptographically valid ECDSA signature verifiable by the Inspector Ledger.
     """
     twin = BoilerDigitalTwin()
-    edge = EdgeSILNode()
+    edge = EdgeNode()
     ledger = InspectorLedger(public_key=edge.get_public_key())
 
     twin.reset_to_normal()
@@ -173,7 +166,7 @@ def test_cryptographic_tamper_rejection():
     and pinpoint the exact sequence number where the chain broke.
     """
     twin = BoilerDigitalTwin()
-    edge = EdgeSILNode()
+    edge = EdgeNode()
     ledger = InspectorLedger(public_key=edge.get_public_key())
 
     twin.reset_to_normal()

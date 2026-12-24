@@ -44,11 +44,8 @@ def test_api_scenario_injection(client):
     assert r1.json()["status"] == "RESET_NORMAL"
 
     # Scenario 2: Scale buildup
-    r2 = client.post("/api/scenario/2")
-    assert r2.status_code == 200
-    assert r2.json()["status"] == "SCALE_BUILDUP_ACTIVE"
+    assert client.post("/api/scenario/2").status_code == 400  # the box does not detect scale
 
-    # Scenario 3: Overpressure
     r3 = client.post("/api/scenario/3")
     assert r3.status_code == 200
     assert r3.json()["status"] == "MAWP_EMERGENCY_ACTIVE"
@@ -105,7 +102,7 @@ def test_frontend_static_serving(client):
 
 
 def test_api_eodb_endpoints(client):
-    """Verifies EODB National Cluster Grid and IBR Form-VI Digital Certificate generation and revocation."""
+    """Verifies EODB National Cluster Grid and monitoring summary generation and revocation."""
     # Reset system first to clean state
     client.post("/api/reset")
 
@@ -118,10 +115,10 @@ def test_api_eodb_endpoints(client):
     assert len(boilers) >= 5
     boiler_ids = [b["registration_id"] for b in boilers]
     assert "DEMO-BOILER-01" in boiler_ids
-    assert any("Tiruppur" in b["cluster_name"] for b in boilers)
-    assert any("Surat" in b["cluster_name"] for b in boilers)
-    assert any("Pune" in b["cluster_name"] for b in boilers)
-    assert any("Ludhiana" in b["cluster_name"] for b in boilers)
+    assert any("Sample cluster B" in b["cluster_name"] for b in boilers)
+    assert any("Sample cluster C" in b["cluster_name"] for b in boilers)
+    assert any("Sample cluster D" in b["cluster_name"] for b in boilers)
+    assert any("Sample cluster E" in b["cluster_name"] for b in boilers)
     assert all(b.get("is_sample_data") for b in boilers[1:])
 
     # 2. Test Certificate in clean state
@@ -129,8 +126,6 @@ def test_api_eodb_endpoints(client):
     assert cert_res.status_code == 200
     cert = cert_res.json()
     assert cert["boiler_registration_id"] == "DEMO-BOILER-01"
-    assert "Tamil Nadu" in cert["state_directorate"]
-    assert "Central Boilers Board" in cert["central_oversight"]
     assert "telemetry_verification_summary" in cert
     assert "sha256_chain_tip_hash" in cert["telemetry_verification_summary"]
     assert "ecdsa_public_key_fingerprint" in cert["telemetry_verification_summary"]
