@@ -8,7 +8,6 @@ import {
   ExternalLink,
   Layers,
   Terminal,
-  Presentation,
   Columns
 } from 'lucide-react';
 
@@ -18,17 +17,13 @@ import { PlantScadaView } from './components/PlantScadaView';
 import { GovtInspectorView } from './components/GovtInspectorView';
 import { LoopCurrentMonitor } from './components/LoopCurrentMonitor';
 import { HardwareCADView } from './components/HardwareCADView';
-import { PitchDeckView } from './components/PitchDeckView';
 import LiveDeviceView from './components/LiveDeviceView';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'live' | 'split' | 'scada' | 'inspector' | 'cad' | 'deck'>(() => {
+  const [activeTab, setActiveTab] = useState<'live' | 'split' | 'scada' | 'inspector' | 'cad'>(() => {
     if (typeof window !== 'undefined') {
       if (window.location.hash.includes('simulator')) {
         return 'split';
-      }
-      if (window.location.pathname.includes('deck') || window.location.hash.includes('deck')) {
-        return 'deck';
       }
       if (window.location.pathname.includes('hardware-cad') || window.location.hash.includes('hardware-cad')) {
         return 'cad';
@@ -291,17 +286,6 @@ export default function App() {
               <span>Hardware CAD</span>
             </button>
 
-            <button
-              onClick={() => setActiveTab('deck')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                activeTab === 'deck'
-                  ? 'bg-amber-500 text-black shadow-md shadow-amber-900/40 font-bold'
-                  : 'text-gray-300 hover:text-white hover:bg-gray-800/50'
-              }`}
-            >
-              <Presentation className="w-3.5 h-3.5" />
-              <span>Pitch Deck</span>
-            </button>
           </div>
         </div>
       </div>
@@ -339,7 +323,7 @@ export default function App() {
         {activeTab === 'split' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-              {/* Left Column: Business SCADA & Predictive Maintenance */}
+              {/* Left Column: Plant operator */}
               <div className="space-y-6 bg-gray-900/90 p-5 rounded-2xl border border-emerald-500/40 shadow-2xl">
                 <div className="flex flex-wrap items-center justify-between pb-3 border-b border-gray-800 gap-2">
                   <div className="flex items-center gap-2.5">
@@ -351,7 +335,7 @@ export default function App() {
                         Plant operator
                       </span>
                       <h3 className="text-base font-bold text-white">
-                        Plant SCADA, Predictive Maintenance &amp; ROI Cockpit
+                        Plant readings
                       </h3>
                     </div>
                   </div>
@@ -406,7 +390,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Tab 1: MSME Plant SCADA & Predictive View */}
+        {/* Tab 1: Plant operator view */}
         {activeTab === 'scada' && (
           <div className="space-y-6">
             <PlantScadaView
@@ -450,12 +434,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Tab 4: NSA 6.0 Official 10-Slide Pitch Deck */}
-        {activeTab === 'deck' && (
-          <div className="space-y-6">
-            <PitchDeckView />
-          </div>
-        )}
       </main>
 
       {/* 4. Industrial SCADA Footer */}

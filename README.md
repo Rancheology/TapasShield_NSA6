@@ -85,4 +85,4 @@ cd frontend && npm run build
 cd firmware && pio run
 ```
 
-The savings figures in the portal and deck come from a model (`backend/predictive_engine.py`), not from a measured plant.
+The efficiency figure on the simulator pages comes from a model (`backend/predictive_engine.py`), not from a measured plant.
