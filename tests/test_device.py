@@ -247,14 +247,3 @@ def test_wrong_types_in_a_signed_record_are_rejected(setup, extra):
     with pytest.raises(Rejected) as e:
         store.ingest(raw, key.sign(raw.encode(), ec.ECDSA(hashes.SHA256())).hex())
     assert e.value.status == 422
-
-
-@pytest.mark.parametrize("extra", ['"source":1e999', '"source":"\\ud800"', '"tamper_switch":1e999', '"seq":true',
-                                   '"rated_bar":true', '"note":1e999', '"ma":{"XX":1}', '"prev_hash":[1]'])
-def test_wrong_types_in_a_signed_record_are_rejected(setup, extra):
-    store, key = setup
-    raw, _ = build("B1", 1, GENESIS, key)
-    raw = raw[:-1] + "," + extra + "}"  # a repeated key overrides the earlier one
-    with pytest.raises(Rejected) as e:
-        store.ingest(raw, key.sign(raw.encode(), ec.ECDSA(hashes.SHA256())).hex())
-    assert e.value.status == 422

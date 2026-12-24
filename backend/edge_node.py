@@ -23,7 +23,7 @@ from iapws import IAPWS97
 
 class EdgeNode:
     """
-    Edge Edge Node with Hardware Cryptographic Element (ATECC608B).
+    Simulated edge node; signs with a software key.
     """
 
     GENESIS_HASH = "0" * 64
