@@ -13,9 +13,11 @@ Open `TapasShield_simulation.html` in Edge or Chrome. It is one file and needs n
 | W | Wiring close-up, and back |
 | 0 | Whole plant |
 | F | Full screen |
+| L | Lighter graphics, and back |
 | Space | Pause |
 | A | Play all six in order |
 
+A slow laptop drops to lighter graphics by itself; labels and readings stay the same.
 Drag to turn the view, scroll to zoom. The camera moves in on what each scenario is about, then pulls back.
 
 ## What is real and what is not

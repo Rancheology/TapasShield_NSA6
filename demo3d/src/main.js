@@ -134,7 +134,7 @@ const assets = {};
 for (const [name, data] of Object.entries(window.MODELS)) assets[name] = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
 const P = await buildScene(renderer, assets);
 
-// Ambient occlusion gives the contact shadows that make it read as a real room. It is dropped if the laptop is slow.
+// Ambient occlusion gives the contact shadows that make it read as a real room. A slow laptop loses it first.
 let composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(P.scene, camera));
 const ao = new GTAOPass(P.scene, camera, 1, 1);
@@ -410,8 +410,9 @@ export async function verify(pem, body, sig) {
   return crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, rawSignature(sig), new TextEncoder().encode(body));
 }
 async function checkSignature(e, state) {
+  const opened = viewChanges;
   const [original, edited] = await Promise.all([verify(S.sc.pem, e.original, e.sig), verify(S.sc.pem, e.edited, e.sig)]);
-  if (state !== S) return;
+  if (state !== S || opened !== viewChanges || view === 'device') return;
   const pt = (body) => value('PT_101', JSON.parse(body).ma.PT_101).toFixed(1);
   $('#check').hidden = false;
   $('#check').innerHTML = `<b>Signature check, run just now on this laptop</b>
@@ -484,12 +485,57 @@ function renderSensors() {
 
 // ------------------------------------------------------------------ loop
 let playing = true, speed = 1, tour = false, flashDevice = 0, last = performance.now(), wall = 0;
-let slowChecked = false, frames = 0, since = 0;
+// Graphics levels: 0 full, 1 without ambient occlusion at normal resolution, 2 also without shadows and
+// reflections at low resolution. Labels and readings are page text, so no level touches them.
+// A slow laptop steps down by itself; L switches between full and the lowest, and ends the automatic steps.
+let level = 0, auto = !window.keepQuality, frames = 0, spent = 0, settle = 30, prev = 0;
+const fullComposer = composer;
+const hemi = P.scene.children.find((o) => o.isHemisphereLight);
+const environment = P.scene.environment, hemiFull = hemi.intensity;
+function setLevel(n) {
+  level = n;
+  const low = n === 2;
+  composer = n === 0 ? fullComposer : null;
+  renderer.setPixelRatio(low ? 0.7 : Math.min(devicePixelRatio, n ? 1 : 2));
+  renderer.shadowMap.enabled = !low;
+  renderer.shadowMap.needsUpdate = !low;
+  P.scene.environment = low ? null : environment;
+  hemi.intensity = low ? hemiFull + 1.5 : hemiFull;
+  renderer.toneMappingExposure = low ? 1.22 : 0.86;
+  P.scene.traverse((o) => {
+    for (const m of [o.material].flat()) {
+      if (!m) continue;
+      if (m.metalness !== undefined) {
+        // without reflections a fully metallic surface would turn black
+        m.userData.metalness ??= m.metalness;
+        m.metalness = low ? Math.min(m.userData.metalness, 0.15) : m.userData.metalness;
+      }
+      m.needsUpdate = true;
+    }
+  });
+  resize();
+  frames = spent = 0;
+  settle = 30; // the first frames after a change compile shaders and say nothing about speed
+}
 function measure(nowMs) {
-  if (!since) since = nowMs;
-  if (++frames < 90) return;
-  slowChecked = true;
-  if ((nowMs - since) / frames > 45 && !window.keepQuality) composer = null; // under ~22 frames a second
+  const gap = nowMs - prev;
+  prev = nowMs;
+  if (!auto || level === 2 || document.hidden || gap > 2000) return;
+  if (settle > 0) return void settle--;
+  frames++;
+  spent += gap;
+  if (spent < 3000 && frames < 90) return;
+  if (spent / frames > 40) setLevel(level + 1); // under 25 frames a second
+  else frames = spent = 0;
+}
+function toggleGraphics() {
+  auto = false;
+  setLevel(level === 2 ? 0 : 2);
+  const note = $('#toast');
+  note.textContent = level === 2 ? 'Lighter graphics (L)' : 'Full graphics (L)';
+  note.classList.remove('show');
+  void note.offsetWidth;
+  note.classList.add('show');
 }
 function frame(nowMs) {
   const elapsed = Math.max(0, Math.min(0.1, (nowMs - last) / 1000)); // the camera moves even while paused
@@ -556,7 +602,7 @@ function frame(nowMs) {
   if (composer) composer.render();
   else renderer.render(P.scene, camera);
   placeLabels();
-  if (!slowChecked) measure(nowMs);
+  measure(nowMs);
 }
 
 // ------------------------------------------------------------------ controls
@@ -574,8 +620,11 @@ function showRouter() {
 function dimLabels() {
   for (const k of KEYS) sensorLabel[k].node.classList.toggle('dim', !NEEDS[S.sc.id].includes(k));
 }
+let viewChanges = 0;
 function setView(name) {
   view = name;
+  viewChanges++;
+  $('#check').hidden = true;
   if (name === 'device')
     caption('How it is wired', 'Seven 4–20 mA sensor cables, one terminal each, and 24 V in. Board designed and rule-checked, not yet built.');
   else if (S) narrate(S.said);
@@ -614,6 +663,7 @@ addEventListener('keydown', (e) => {
   else if (e.key.toLowerCase() === 'w') setView(view === 'device' ? 'overview' : 'device');
   else if (e.key.toLowerCase() === 'a') { play(0, true); }
   else if (e.key.toLowerCase() === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  else if (e.key.toLowerCase() === 'l') toggleGraphics();
   else if (e.key === ' ') { e.preventDefault(); playing = !playing; }
 });
 addEventListener('resize', resize);
