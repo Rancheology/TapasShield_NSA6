@@ -8,7 +8,8 @@ REPO = SIM.parent.parent
 ROOT = SIM / "build"          # scratch: flash image, database, logs
 QEMU = os.environ.get("QEMU", "qemu-system-xtensa")
 URL = "http://127.0.0.1:8321"
-BOILER = "IBR-TN-VEL-2026-0891"
+BOILER = "BOILER-001"
+RATED = 15.0
 ENV = dict(os.environ, TAPASSHIELD_DB=str(ROOT / "simdata.db"))
 PY = sys.executable
 ROOT.mkdir(exist_ok=True)
@@ -80,7 +81,7 @@ def main():
         time.sleep(5)
         check("unregistered device is refused (403)", any(c == 403 for c, _ in d.posts), f"codes {sorted({c for c,_ in d.posts})}")
         (ROOT / "device.pem").write_text(pem)
-        subprocess.run([PY, "-m", "backend.device", "register", BOILER, str(ROOT / "device.pem")], cwd=REPO, env=ENV, check=True)
+        subprocess.run([PY, "-m", "backend.device", "register", BOILER, str(ROOT / "device.pem"), str(RATED)], cwd=REPO, env=ENV, check=True)
         d.send(f"@TIME {int(time.time())}")
         ok = wait(lambda: latest()["seq"] >= 3, 45)
         v = latest(); vals = {k: c["value"] for k, c in v["channels"].items()}
@@ -109,6 +110,42 @@ def main():
         summ = get("summary")
         check("past breaches stay in the summary after readings return to normal",
               summ["status"] == "NEEDS_INSPECTION" and {"OVERPRESSURE", "LOW_WATER", "OPEN_LOOP"} <= {e["code"] for e in summ["exceptions"]}, summ["status"])
+
+        check("matching rating: no RATING_MISMATCH on any record", latest()["channels"] and
+              not any(a["code"] == "RATING_MISMATCH" for r in get("records")["records"] for a in r["alarms"]))
+        again = subprocess.run([sys.executable, "-m", "backend.device", "register", BOILER, str(ROOT / "device.pem"), "17.5"],
+                               cwd=REPO, env=ENV, capture_output=True, text=True)
+        check("server refuses to change a registered rating", again.returncode != 0 and "different rated pressure" in again.stderr)
+
+        d.send(f"@MA 0 {MA(14.9,0,25)}"); d.send(f"@MA 1 {MA(200,0,350)}")
+        ok = wait(lambda: latest()["channels"]["PT_101"]["value"] > 14.8, 15)
+        check("14.9 bar on a 15 bar boiler raises nothing", ok and not latest()["alarms"], f"{sorted(codes(), key=str)}")
+        time.sleep(11)  # let a timed record pass so the next fault is recorded at once
+        s = fault("15.6 bar on a 15 bar boiler raises OVERPRESSURE", [f"@MA 0 {MA(15.6,0,25)}", f"@MA 1 {MA(203.6,0,350)}"],
+                  {("OVERPRESSURE", "PT_101")}, ["@MA 0 11.68", "@MA 1 12.777"])
+        check("15.6 bar raises only overpressure, value shown correctly",
+              {a["code"] for a in s["alarms"]} == {"OVERPRESSURE"} and abs(s["channels"]["PT_101"]["value"] - 15.6) < .02,
+              f"{s['channels']['PT_101']['value']} bar, {[a['code'] for a in s['alarms']]}")
+
+        def reflash(image):  # new program, same flash: key, counter and queue stay
+            image_bytes = (ROOT / image / "fw.ino.bin").read_bytes()
+            f = bytearray((ROOT / "flash.bin").read_bytes())
+            f[0x10000:0x10000 + len(image_bytes)] = image_bytes
+            (ROOT / "flash.bin").write_bytes(f)
+
+        before = latest()["seq"]
+        d.power_off(); reflash("out-wrong"); d = Device(); d.pubkey(); d.send(f"@TIME {int(time.time())}")
+        ok = wait(lambda: ("RATING_MISMATCH", None) in codes(), 40)
+        check("unit built with 17.5 bar, registered as 15: RATING_MISMATCH", ok and latest()["seq"] > before, f"{sorted(codes(), key=str)}")
+        time.sleep(11)
+        fault("with the wrong rating on the unit, 15.6 bar is still OVERPRESSURE on the server",
+              [f"@MA 0 {MA(15.6,0,25)}", f"@MA 1 {MA(203.6,0,350)}"], {("OVERPRESSURE", "PT_101"), ("RATING_MISMATCH", None)}, [])
+        d.send("@MA 0 11.68"); d.send("@MA 1 12.777")
+        d.power_off(); reflash("out"); d = Device(); d.pubkey(); d.send(f"@TIME {int(time.time())}")
+        ok = wait(lambda: latest()["seq"] > before and not latest()["alarms"], 40)
+        check("correct rating restored: live alarm clears", ok, f"{sorted(codes(), key=str)}")
+        summ = get("summary")
+        check("the mismatch stays in the summary", "RATING_MISMATCH" in {e["code"] for e in summ["exceptions"]} and summ["status"] == "NEEDS_INSPECTION")
 
         def catch_up(start, timeout=60):
             made = lambda: max(json.loads(l)["seq"] for l in d.lines if l.startswith('{"boiler_id"'))
@@ -145,6 +182,8 @@ def main():
         a = get("summary")["audit"]
         seqs = [r["seq"] for r in get("records")["records"]]
         check("records queued during an outage survive a power cut", ok and a["intact"] and set(range(before, made + 1)) <= set(seqs), f"queued up to {made}, server now {latest()['seq']}; gaps {a['gaps']}")
+        a = get("summary")["audit"]
+        check("no altered records, gaps, removals or unexplained silences", a["intact"] and not a["silences"], f"silences {a['silences']}")
         rec = sorted(get("records")["records"], key=lambda r: r["seq"])
         zero = [r["seq"] for r in rec if r["ts"] == 0]
         print(f"records {len(rec)}, records with no timestamp {zero}, post codes {sorted({c for c,_ in d.posts})}")
