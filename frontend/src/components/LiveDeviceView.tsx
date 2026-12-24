@@ -6,6 +6,9 @@ const STATE_TEXT: Record<string, string> = {
   no_data: 'No reading from converter',
 };
 
+// The device's own time for a reading; 0 means it had not yet fetched the time.
+const measured = (ts: number) => (ts ? new Date(ts * 1000).toLocaleString() : 'time unknown');
+
 async function getJson(url: string) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${res.status}`);
@@ -69,8 +72,18 @@ export default function LiveDeviceView() {
           </label>
           {latest && (
             <span role="status" className={latest.online ? 'text-emerald-400' : 'text-red-400 font-bold'}>
-              {latest.online ? 'Online' : 'OFFLINE: showing the last record received'} · record #{latest.seq} ·{' '}
-              {new Date(latest.received_at * 1000).toLocaleString()}
+              {latest.online ? 'Online' : 'OFFLINE: showing the last record received'} · record #{latest.seq} ·
+              measured {measured(latest.ts)}
+            </span>
+          )}
+          {latest && latest.ts > 0 && latest.received_at - latest.ts > 60 && (
+            <span role="alert" className="px-2 py-0.5 rounded border border-amber-500 text-amber-300">
+              Old reading: the device is still sending its backlog
+            </span>
+          )}
+          {latest?.altered && (
+            <span role="alert" className="px-2 py-0.5 rounded border border-red-500 text-red-400">
+              Stored record was altered; its values are not shown
             </span>
           )}
           {latest?.source === 'test_sender' && (
@@ -107,11 +120,20 @@ export default function LiveDeviceView() {
             {summary.audit.altered.length
               ? `${summary.audit.altered.length} altered after signing.`
               : 'All signatures match.'}{' '}
-            {summary.audit.gaps.length > 0 && `${summary.audit.gaps.length} gap(s) in the chain.`}
+            {summary.audit.gaps.length > 0 && `${summary.audit.gaps.length} gap(s) in the chain. `}
+            {summary.audit.newest_removed > 0 && `${summary.audit.newest_removed} newest record(s) removed.`}
+          </div>
+          {summary.audit.silences.map((s: any) => (
+            <div key={s.seq}>No readings from {measured(s.from_ts)} to {measured(s.to_ts)}</div>
+          ))}
+          <div className="text-xs font-mono text-gray-400">
+            Note these down to check later: record #{summary.audit.tip.seq}, hash {summary.audit.tip.hash.slice(0, 16)},
+            device key {summary.audit.key_fingerprint}
           </div>
           {summary.exceptions.map((e: any) => (
             <div key={e.code}>
-              {e.code.replace(/_/g, ' ')}: {e.records} record(s), #{e.first_seq} to #{e.last_seq}
+              {e.code.replace(/_/g, ' ')}: {e.records} record(s), #{e.first_seq} to #{e.last_seq} ·{' '}
+              {measured(e.first_ts)} to {measured(e.last_ts)}
             </div>
           ))}
           <div className="text-xs text-gray-400">{summary.note}</div>
@@ -121,13 +143,13 @@ export default function LiveDeviceView() {
       {view?.records.length > 0 && (
         <table className="w-full text-xs text-left">
           <thead className="text-gray-400">
-            <tr><th className="py-1">Record</th><th>Received</th><th>Alarms</th><th>Hash</th></tr>
+            <tr><th className="py-1">Record</th><th>Measured</th><th>Alarms</th><th>Hash</th></tr>
           </thead>
           <tbody>
             {view.records.map((r: any) => (
               <tr key={r.seq} className="border-t border-gray-800">
                 <td className="py-1">#{r.seq}{!r.chain_ok && ' (gap)'}</td>
-                <td>{new Date(r.received_at * 1000).toLocaleTimeString()}</td>
+                <td>{measured(r.ts)}</td>
                 <td>{r.alarms.map((a: any) => a.code.replace(/_/g, ' ')).join(', ') || 'none'}</td>
                 <td className="font-mono">{r.hash.slice(0, 16)}…</td>
               </tr>

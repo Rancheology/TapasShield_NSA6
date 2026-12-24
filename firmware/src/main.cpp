@@ -115,10 +115,25 @@ static int segments(String& oldest, String& newest) {
 
 static void store(const std::string& line) {
     static String current;
-    static int inCurrent = PER_SEGMENT;  // a new segment after every boot
+    static int inCurrent = PER_SEGMENT;
+    static bool booted = false;
+    if (!booted) {  // carry on in the last file, so reboots alone cannot push old records out
+        booted = true;
+        String oldest, newest;
+        if (segments(oldest, newest)) {
+            File f = LittleFS.open(newest, "r");
+            String content = f ? f.readString() : String();
+            if (canAppend(content.c_str(), PER_SEGMENT)) {
+                current = newest;
+                inCurrent = 0;
+                for (char c : content) inCurrent += c == '\n';
+            }
+        }
+    }
     if (inCurrent >= PER_SEGMENT) {
         String oldest, newest;
-        if (segments(oldest, newest) >= MAX_SEGMENTS) {
+        int count = segments(oldest, newest);
+        if (count >= MAX_SEGMENTS || (count && LittleFS.totalBytes() - LittleFS.usedBytes() < 32768)) {
             LittleFS.remove(oldest);  // the server will show this as a gap
             if (oldest == sendFile) sendOffset = 0;
         }
@@ -216,7 +231,7 @@ void setup() {
 
 void loop() {
     static unsigned long lastRecord = 0;
-    static unsigned lastFaults = ~0u;
+    static unsigned seen = 0;
     unsigned long start = millis();
 
     float ma[CHANNELS];
@@ -226,10 +241,10 @@ void loop() {
     unsigned faults = faultBits(ma, tamper);
     digitalWrite(PIN_LED_OK, faults ? LOW : HIGH);
     digitalWrite(PIN_LED_ALARM, faults ? HIGH : LOW);
-    if (faults != lastFaults || start - lastRecord >= RECORD_MS) {
+    bool due = !lastRecord || start - lastRecord >= RECORD_MS;
+    if (shouldRecord(faults, due, seen)) {
         record(ma, tamper);
-        lastRecord = start;
-        lastFaults = faults;
+        if (due) lastRecord = start;
     }
     upload();
 

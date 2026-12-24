@@ -29,6 +29,22 @@ inline unsigned faultBits(const float ma[CHANNELS], bool tamper) {
     return bits;
 }
 
+// Record at once when a fault appears, but only once per interval: a value chattering at a limit
+// must not fill the buffer. `seen` holds the faults already recorded since the last timed record.
+inline bool shouldRecord(unsigned faults, bool due, unsigned& seen) {
+    if (due) seen = faults;
+    else if (faults & ~seen) seen |= faults;
+    else return false;
+    return true;
+}
+
+// May the newest queue file take another record? Not if full, or cut off mid-line by a power loss.
+inline bool canAppend(const std::string& content, int perSegment) {
+    int lines = 0;
+    for (char c : content) lines += c == '\n';
+    return !content.empty() && content.back() == '\n' && lines < perSegment;
+}
+
 // The exact text that gets hashed, signed and sent. NAN (no ADC reply) becomes null.
 inline std::string buildRecord(const char* boilerId, unsigned long seq, const std::string& prevHash,
                                unsigned long ts, bool tamper, const float ma[CHANNELS]) {

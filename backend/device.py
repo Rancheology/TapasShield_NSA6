@@ -33,6 +33,9 @@ ATM_BAR = 1.01325
 MAWP_BAR = 15.0  # shortcut: one rating for every boiler, store per device when a second rating exists
 LOW_WATER_PCT = 25.0
 OFFLINE_AFTER_S = 60
+RECORD_EVERY_S = 10  # firmware RECORD_MS
+SILENCE_S = 60       # device time missing from the record for this much longer than expected is a gap
+DEMO_IDS = {"IBR-TN-VEL-2026-0891"}  # the simulator's boiler; a real device may not borrow its demo certificate
 
 # key -> (label, value at 4 mA, value at 20 mA, unit); must match firmware/include/record.h
 CHANNELS = {
@@ -69,6 +72,10 @@ def channel_reading(key: str, ma) -> dict:
     return {"label": label, "unit": unit, "ma": ma, "value": value, "state": state}
 
 
+def _t_sat(gauge_bar: float) -> float:
+    return IAPWS97(P=(gauge_bar + ATM_BAR) / 10.0, x=1).T - 273.15
+
+
 def analyse(payload: dict) -> dict:
     ch = {k: channel_reading(k, payload["ma"].get(k)) for k in CHANNELS}
     alarms = []
@@ -81,10 +88,13 @@ def analyse(payload: dict) -> dict:
         alarms.append({"code": "OVERPRESSURE", "channel": "PT_101", "safety": True})
     if level is not None and level < LOW_WATER_PCT:
         alarms.append({"code": "LOW_WATER", "channel": "LT_101", "safety": True})
-    # Saturated-steam cross-check. Meaningless near atmospheric pressure, so only above 1 bar gauge.
-    if p is not None and t is not None and p > 1.0:
-        t_sat = IAPWS97(P=(p + ATM_BAR) / 10.0, x=1).T - 273.15
-        if abs(t - t_sat) > 8.0:  # loop accuracy plus a little superheat; tune on the real boiler
+    # Saturated-steam cross-checks (fire-tube boiler, no superheater; tune the margins on the real one).
+    if t is not None and t > _t_sat(MAWP_BAR) + 3.0:  # catches a pressure loop faked at or below the rating
+        alarms.append({"code": "STEAM_TEMPERATURE_ABOVE_RATING", "channel": "TT_101", "safety": True})
+    if p is not None and t is not None:
+        off = t - _t_sat(max(p, 0.0))
+        # Near atmospheric a cold boiler is rightly below saturation, so only "too hot" counts there.
+        if off > 8.0 or (p > 1.0 and off < -8.0):
             alarms.append({"code": "PRESSURE_TEMPERATURE_MISMATCH", "channel": "TT_101", "safety": False})
     if payload.get("tamper_switch"):
         alarms.append({"code": "ENCLOSURE_TAMPER", "channel": None, "safety": False})
@@ -108,7 +118,10 @@ class DeviceStore:
     def __init__(self, path: str = DB_PATH):
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()  # one connection: every use of it takes this
+        # shortcut: verified results are kept in memory (about 40 MB per device-week); the first
+        # summary after a restart re-verifies everything. Persist checkpoints when that hurts.
+        self._checked = {}
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(
@@ -117,10 +130,13 @@ class DeviceStore:
             CREATE TABLE IF NOT EXISTS records (
                 boiler_id TEXT, seq INTEGER, raw TEXT, signature TEXT, hash TEXT,
                 chain_ok INTEGER, received_at REAL, PRIMARY KEY (boiler_id, seq));
+            CREATE TABLE IF NOT EXISTS tips (boiler_id TEXT PRIMARY KEY, seq INTEGER, hash TEXT);
             """
         )
 
     def register(self, boiler_id: str, pem: str) -> None:
+        if boiler_id in DEMO_IDS:
+            raise ValueError("this id belongs to the demo simulator; use another")
         key = serialization.load_pem_public_key(pem.encode())
         if not isinstance(key, ec.EllipticCurvePublicKey) or key.curve.name != "secp256r1":
             raise ValueError("expected a P-256 public key")
@@ -132,21 +148,43 @@ class DeviceStore:
             self.db.execute("INSERT OR IGNORE INTO devices VALUES (?,?)", (boiler_id, pem))
 
     def devices(self) -> list:
-        return [r["boiler_id"] for r in self.db.execute("SELECT boiler_id FROM devices ORDER BY boiler_id")]
+        with self.lock:
+            rows = self.db.execute("SELECT boiler_id FROM devices ORDER BY boiler_id").fetchall()
+        return [r["boiler_id"] for r in rows]
+
+    def _pem(self, boiler_id: str):
+        with self.lock:
+            row = self.db.execute("SELECT public_key FROM devices WHERE boiler_id=?", (boiler_id,)).fetchone()
+        return row["public_key"] if row else None
 
     def _key(self, boiler_id: str):
-        row = self.db.execute("SELECT public_key FROM devices WHERE boiler_id=?", (boiler_id,)).fetchone()
-        if not row:
-            return None
-        return serialization.load_pem_public_key(row["public_key"].encode())
+        pem = self._pem(boiler_id)
+        return serialization.load_pem_public_key(pem.encode()) if pem else None
 
     @staticmethod
     def _signature_ok(key, raw: str, signature: str) -> bool:
         try:
             key.verify(bytes.fromhex(signature), raw.encode(), ec.ECDSA(hashes.SHA256()))
             return True
-        except (InvalidSignature, ValueError):
+        except (InvalidSignature, ValueError, TypeError, AttributeError):
             return False
+
+    def _check(self, pem, row):
+        """(payload, analysis) if the stored bytes still match their hash and signature, else None.
+        The cache key is the stored content itself, so an edited row is always checked afresh."""
+        cache_key = (pem, row["raw"], row["signature"], row["hash"])
+        if cache_key not in self._checked:
+            result = None
+            try:
+                key = serialization.load_pem_public_key(pem.encode())
+                if (hashlib.sha256(row["raw"].encode()).hexdigest() == row["hash"]
+                        and self._signature_ok(key, row["raw"], row["signature"])):
+                    p = json.loads(row["raw"])
+                    result = (p, analyse(p))
+            except (ValueError, TypeError, AttributeError):
+                pass
+            self._checked[cache_key] = result
+        return self._checked[cache_key]
 
     def ingest(self, raw: str, signature: str) -> dict:
         p = _canonical_checks(raw)
@@ -175,6 +213,7 @@ class DeviceStore:
                 "INSERT INTO records VALUES (?,?,?,?,?,?,?)",
                 (p["boiler_id"], p["seq"], raw, signature, digest, int(chain_ok), time.time()),
             )
+            self.db.execute("INSERT OR REPLACE INTO tips VALUES (?,?,?)", (p["boiler_id"], p["seq"], digest))
         return {"status": "stored", "hash": digest, "chain_ok": chain_ok}
 
     def _rows(self, boiler_id: str, limit: int = -1) -> list:
@@ -183,61 +222,76 @@ class DeviceStore:
                 "SELECT * FROM records WHERE boiler_id=? ORDER BY seq DESC LIMIT ?", (boiler_id, limit)
             ).fetchall()
 
-    @staticmethod
-    def _view(row) -> dict:
-        p = json.loads(row["raw"])
-        return {
-            "seq": row["seq"], "ts": p["ts"], "received_at": row["received_at"],
-            "hash": row["hash"], "chain_ok": bool(row["chain_ok"]),
-            "source": p.get("source", "device"), **analyse(p),
-        }
+    def _view(self, pem, row) -> dict:
+        view = {"seq": row["seq"], "received_at": row["received_at"], "hash": row["hash"],
+                "chain_ok": bool(row["chain_ok"])}
+        checked = self._check(pem, row)
+        if checked is None:  # show no values from a record that no longer matches its signature
+            return {**view, "altered": True, "ts": 0, "source": "unknown", "channels": {},
+                    "alarms": [{"code": "RECORD_ALTERED", "channel": None, "safety": False}]}
+        p, analysis = checked
+        return {**view, "altered": False, "ts": p["ts"], "source": p.get("source", "device"), **analysis}
 
     def records(self, boiler_id: str, limit: int = 50) -> list:
-        return [self._view(r) for r in self._rows(boiler_id, max(1, min(limit, 500)))]
+        pem = self._pem(boiler_id)
+        return [self._view(pem, r) for r in self._rows(boiler_id, max(1, min(limit, 500)))]
 
     def latest(self, boiler_id: str):
         rows = self._rows(boiler_id, 1)
         if not rows:
             return None
-        view = self._view(rows[0])
+        view = self._view(self._pem(boiler_id), rows[0])
         view["online"] = time.time() - view["received_at"] < OFFLINE_AFTER_S
         return view
 
     def audit(self, boiler_id: str) -> dict:
         """Re-check every stored byte: signature, hash and link to the record before."""
-        rows = list(reversed(self._rows(boiler_id)))
-        key = self._key(boiler_id)
-        problems, gaps, prev = [], [], (0, GENESIS)
+        with self.lock:
+            rows = list(reversed(self._rows(boiler_id)))
+            tip = self.db.execute("SELECT seq, hash FROM tips WHERE boiler_id=?", (boiler_id,)).fetchone()
+            pem = self._pem(boiler_id)
+        problems, gaps, silences, prev = [], [], [], (0, GENESIS)
+        timed = None  # (seq, ts) of the last record that knew the time
         for r in rows:
-            digest = hashlib.sha256(r["raw"].encode()).hexdigest()
-            if digest != r["hash"] or not self._signature_ok(key, r["raw"], r["signature"]):
+            checked = self._check(pem, r)
+            if checked is None:
                 problems.append({"seq": r["seq"], "reason": "stored record does not match its hash or signature"})
             else:
-                p = json.loads(r["raw"])
+                p = checked[0]
                 if p["seq"] != r["seq"] or p["boiler_id"] != boiler_id:
                     problems.append({"seq": r["seq"], "reason": "record was moved"})
                 elif p["seq"] != prev[0] + 1 or p["prev_hash"] != prev[1]:
                     gaps.append({"after_seq": prev[0], "seq": p["seq"]})
+                if p["ts"]:
+                    if timed and p["ts"] - timed[1] > (p["seq"] - timed[0]) * RECORD_EVERY_S + SILENCE_S:
+                        silences.append({"after_seq": timed[0], "seq": p["seq"], "from_ts": timed[1],
+                                         "to_ts": p["ts"]})
+                    timed = (p["seq"], p["ts"])
             prev = (r["seq"], r["hash"])
-        return {"records": len(rows), "intact": not problems and not gaps, "altered": problems, "gaps": gaps}
+        removed = tip["seq"] - prev[0] if tip and tip["seq"] > prev[0] else 0
+        return {"records": len(rows), "intact": not (problems or gaps or removed), "altered": problems,
+                "gaps": gaps, "silences": silences, "newest_removed": removed,
+                "tip": {"seq": prev[0], "hash": prev[1]},
+                "key_fingerprint": hashlib.sha256("".join(pem.split()).encode()).hexdigest()[:16] if pem else None}
 
     def summary(self, boiler_id: str) -> dict:
         """Covers the whole record, so a past breach stays visible after readings return to normal."""
         audit = self.audit(boiler_id)
         altered = {a["seq"] for a in audit["altered"]}
         counts = {}
+        pem = self._pem(boiler_id)
         for r in reversed(self._rows(boiler_id)):
             if r["seq"] in altered:
                 continue
-            p = json.loads(r["raw"])
-            for a in analyse(p)["alarms"]:
+            p, analysis = self._check(pem, r)
+            for a in analysis["alarms"]:
                 c = counts.setdefault(a["code"], {"code": a["code"], "safety": a["safety"], "records": 0,
-                                                 "first_seq": r["seq"]})
+                                                 "first_seq": r["seq"], "first_ts": p["ts"]})
                 c["records"] += 1
-                c["last_seq"] = r["seq"]
+                c["last_seq"], c["last_ts"] = r["seq"], p["ts"]
         if not audit["records"]:
             status = "NO_DATA"
-        elif counts or not audit["intact"]:
+        elif counts or not audit["intact"] or audit["silences"]:
             status = "NEEDS_INSPECTION"
         else:
             status = "NO_EXCEPTIONS_RECORDED"
