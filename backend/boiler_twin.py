@@ -146,7 +146,7 @@ class BoilerDigitalTwin:
 
         if self.overpressure_active:
             # Overpressure spike to 16.8 bar and water level drops to 18%
-            self.pressure_bar = 16.80
+            self.pressure_bar = round(16.80 + (random.random() - 0.5) * 0.06, 3)
             self.drum_water_level_pct = 18.00
         elif not self.resistor_spoof_active:
             # Subtle natural industrial drift around 12.0 bar (+/- 0.08 bar)
@@ -154,7 +154,7 @@ class BoilerDigitalTwin:
             self.pressure_bar = round(self.NORMAL_PRESSURE_BAR + noise, 3)
 
         # 2. Thermodynamic Calculations via IAPWS97
-        sat_props = self.calculate_saturation_properties(self.pressure_bar)
+        sat_props = self.calculate_saturation_properties(self.pressure_bar + 1.01325)  # gauge to absolute
         t_sat = sat_props["t_sat_c"]
 
         # Steam header temp TT-101 tracks T_sat with slight superheat/noise (+0.5 to +1.5 C)

@@ -1,266 +1,238 @@
 /**
- * TapasShield ESP32-S3 Firmware (NSA 6.0)
- * Industrial IIoT Boiler SIL Telemetry & Cryptographic Signer Node.
- * 
- * Target: ESP32-S3-DevKitC-1
- * Cryptography: Hardware-Accelerated mbedtls NIST P-256 (secp256r1) + SHA-256
+ * TapasShield ESP32-S3 firmware.
+ * Reads seven 4-20 mA loops through two ADS1115, signs each record with a P-256 key
+ * kept in flash, stores it, and sends it over Wi-Fi when the network is up.
+ *
+ * A monitor, not a safety device: it must never be the boiler's pressure or water cut-off.
+ *
+ * shortcut: the key is in ordinary NVS flash, so someone with the board in hand can read it.
+ * Move it into the ATECC608B (needs an irreversible chip lock) or enable flash encryption
+ * before relying on records against the person who owns the box.
  */
-
 #include <Arduino.h>
-#include <math.h>
-#include <string.h>
+#include <HTTPClient.h>
+#include <LittleFS.h>
+#include <Preferences.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <Wire.h>
+#include <time.h>
 
-#include "mbedtls/ecdsa.h"
+#include "mbedtls/ecp.h"
+#include "mbedtls/pk.h"
 #include "mbedtls/sha256.h"
-#include "mbedtls/entropy.h"
-#include "mbedtls/ctr_drbg.h"
-#include "mbedtls/error.h"
 
-// Hardware Pin Assignments
-#define PIN_ADC_PT101    1   // Drum Steam Pressure (0-25 bar) [AFE via ADS1115 AIN0]
-#define PIN_ADC_TT101    2   // Steam Header Temp (0-350 C) [AFE via ADS1115 AIN1]
-#define PIN_ADC_TT102    3   // Flue Stack Temp (0-500 C) [AFE via ADS1115 AIN2]
-#define PIN_ADC_FT101    10  // Steam Flow (0-5000 kg/hr) [AFE via ADS1115 AIN3]
-#define PIN_ADC_AT101    4   // Blowdown Water TDS & Level Loop (0-5000 ppm) [U1 GPIO4 / ADC1_CH3]
-#define PIN_TAMPER_BTN   5   // Hardware Tamper Injection Switch
-#define PIN_LED_VERIFIED 6   // Green LED: Verified Cryptographic State
-#define PIN_LED_TAMPER   7   // Red LED: Tamper / IBR Alarm
+#include "record.h"
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#include "secrets.example.h"
+#endif
 
-// Industrial Constants
-#define SHUNT_RESISTOR_OHM 150.0f
-#define MAWP_BAR 15.0f
-#define LOOP_CUT_THRESHOLD_MA 3.6f
+constexpr int PIN_SDA = 8, PIN_SCL = 9, PIN_TAMPER = 5, PIN_LED_OK = 6, PIN_LED_ALARM = 7;
+constexpr uint8_t ADC_ADDR[2] = {0x48, 0x49};
+// shortcut: NVS is rewritten once per record; at 10 s it lasts years, do not lower it much.
+constexpr unsigned long RECORD_MS = 10000, SAMPLE_MS = 1000;
+constexpr int PER_SEGMENT = 50, MAX_SEGMENTS = 50;  // about 7 hours of outage at one record per 10 s
 
-// Telemetry State
-static const char* BOILER_ID = "IBR-TN-VEL-2026-0891";
-static uint32_t seq_no = 0;
-static uint8_t prev_hash[32] = {0}; // Genesis 32-byte zeroes
-static uint8_t curr_hash[32] = {0};
+static Preferences prefs;
+static mbedtls_pk_context key;
+static std::string prevHash(64, '0');
+static unsigned long seqNo = 0;
+static String sendFile;          // segment being uploaded
+static size_t sendOffset = 0;    // bytes of it already accepted by the server
 
-// mbedtls Cryptographic Contexts
-static mbedtls_ecdsa_context ecdsa_ctx;
-static mbedtls_entropy_context entropy_ctx;
-static mbedtls_ctr_drbg_context ctr_drbg_ctx;
-static bool crypto_ready = false;
+static int rng(void*, unsigned char* out, size_t len) {  // hardware RNG, true random once Wi-Fi is on
+    esp_fill_random(out, len);
+    return 0;
+}
 
-// Buffer for serial output and hashing
-static char canonical_payload[1024];
-static char hex_curr_hash[65];
-static char hex_prev_hash[65];
-static char hex_signature[160];
-
-// Convert binary buffer to lowercase hex string
-void bytes_to_hex(const uint8_t* in, size_t len, char* out) {
-    static const char hex_chars[] = "0123456789abcdef";
+static std::string toHex(const uint8_t* in, size_t len) {
+    static const char* digits = "0123456789abcdef";
+    std::string out;
     for (size_t i = 0; i < len; i++) {
-        out[i * 2]     = hex_chars[(in[i] >> 4) & 0x0F];
-        out[i * 2 + 1] = hex_chars[in[i] & 0x0F];
+        out += digits[in[i] >> 4];
+        out += digits[in[i] & 15];
     }
-    out[len * 2] = '\0';
+    return out;
 }
 
-// Reconstruct saturation temperature using modified Antoine steam equation
-float compute_sat_temp(float pressure_bar) {
-    if (pressure_bar < 0.1f) pressure_bar = 0.1f;
-    float p_mmhg = pressure_bar * 750.06168f;
-    float t_sat = (1730.63f / (8.07131f - log10f(p_mmhg))) - 233.426f + (0.086f * pressure_bar);
-    return t_sat;
+// One single-shot conversion. NAN means the converter did not answer.
+static float readMa(uint8_t addr, int channel) {
+    uint16_t config = 0x8000 | ((4 + channel) << 12) | (1 << 9) | (1 << 8) | (4 << 5) | 3;
+    Wire.beginTransmission(addr);
+    Wire.write(1);
+    Wire.write(config >> 8);
+    Wire.write(config & 0xFF);
+    if (Wire.endTransmission() != 0) return NAN;
+    delay(10);  // 128 samples per second
+    Wire.beginTransmission(addr);
+    Wire.write(0);
+    if (Wire.endTransmission() != 0 || Wire.requestFrom(addr, (uint8_t)2) != 2) return NAN;
+    int16_t raw = Wire.read() << 8;
+    raw |= Wire.read();
+    return countsToMa(raw);
 }
 
-// Convert ADC raw count (0-4095) to loop current mA
-float adc_to_ma(int raw_adc) {
-    // ESP32-S3 12-bit ADC with 3.3V full scale across 150-ohm equivalent
-    float v = ((float)raw_adc / 4095.0f) * 3.3f;
-    float ma = (v / SHUNT_RESISTOR_OHM) * 1000.0f;
-    return ma;
-}
-
-// Map 4-20mA to physical engineering value
-float ma_to_val(float ma, float min_val, float max_val) {
-    if (ma < 4.0f) return min_val;
-    if (ma > 20.0f) return max_val;
-    return min_val + ((ma - 4.0f) / 16.0f) * (max_val - min_val);
-}
-
-void init_cryptography() {
-    Serial.println("[SIL] Initializing Hardware ECDSA P-256 Engine...");
-    mbedtls_ecdsa_init(&ecdsa_ctx);
-    mbedtls_entropy_init(&entropy_ctx);
-    mbedtls_ctr_drbg_init(&ctr_drbg_ctx);
-
-    const char* pers = "TapasShield_ATECC608B_NIST_P256";
-    int ret = mbedtls_ctr_drbg_seed(
-        &ctr_drbg_ctx,
-        mbedtls_entropy_func,
-        &entropy_ctx,
-        (const unsigned char*)pers,
-        strlen(pers)
-    );
-
-    if (ret != 0) {
-        Serial.printf("[SIL ERROR] CTR_DRBG seed failed: -0x%04x\n", -ret);
-        return;
+static void die(const char* why) {  // never send unsigned or unsaved records
+    for (;;) {
+        Serial.println(why);
+        digitalWrite(PIN_LED_ALARM, !digitalRead(PIN_LED_ALARM));
+        delay(1000);
     }
+}
 
-    ret = mbedtls_ecdsa_genkey(
-        &ecdsa_ctx,
-        MBEDTLS_ECP_DP_SECP256R1,
-        mbedtls_ctr_drbg_random,
-        &ctr_drbg_ctx
-    );
-
-    if (ret != 0) {
-        Serial.printf("[SIL ERROR] Key generation failed: -0x%04x\n", -ret);
-        return;
+static void loadOrCreateKey() {
+    mbedtls_pk_init(&key);
+    uint8_t der[200];
+    size_t len = prefs.getBytes("key", der, sizeof der);
+    if (len) {
+        if (mbedtls_pk_parse_key(&key, der, len, nullptr, 0, rng, nullptr)) die("stored key is unreadable");
+    } else {
+        if (mbedtls_pk_setup(&key, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) ||
+            mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_SECP256R1, mbedtls_pk_ec(key), rng, nullptr))
+            die("key generation failed");
+        int n = mbedtls_pk_write_key_der(&key, der, sizeof der);  // written at the END of the buffer
+        if (n <= 0 || prefs.putBytes("key", der + sizeof der - n, n) != (size_t)n) die("could not save key");
     }
+    unsigned char pem[300];
+    if (mbedtls_pk_write_pubkey_pem(&key, pem, sizeof pem)) die("could not export public key");
+    Serial.printf("Register this public key with the server for %s:\n%s\n", BOILER_ID, pem);
+}
 
-    crypto_ready = true;
-    Serial.println("[SIL] ECDSA P-256 Keypair Generated Successfully.");
+// Names are zero-padded sequence numbers, so the smallest name is the oldest.
+static int segments(String& oldest, String& newest) {
+    File dir = LittleFS.open("/q");
+    int count = 0;
+    for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
+        String path = String("/q/") + f.name();
+        if (!count || path < oldest) oldest = path;
+        if (!count || path > newest) newest = path;
+        count++;
+    }
+    return count;
+}
+
+static void store(const std::string& line) {
+    static String current;
+    static int inCurrent = PER_SEGMENT;  // a new segment after every boot
+    if (inCurrent >= PER_SEGMENT) {
+        String oldest, newest;
+        if (segments(oldest, newest) >= MAX_SEGMENTS) {
+            LittleFS.remove(oldest);  // the server will show this as a gap
+            if (oldest == sendFile) sendOffset = 0;
+        }
+        char name[24];
+        snprintf(name, sizeof name, "/q/%010lu", seqNo);
+        current = name;
+        inCurrent = 0;
+    }
+    File f = LittleFS.open(current, "a");
+    if (!f || f.println(line.c_str()) == 0) Serial.println("could not store record");
+    inCurrent++;
+}
+
+static void record(const float ma[CHANNELS], bool tamper) {
+    time_t now = time(nullptr);
+    seqNo++;
+    std::string body = buildRecord(BOILER_ID, seqNo, prevHash, now > 1700000000 ? now : 0, tamper, ma);
+    uint8_t hash[32], sig[MBEDTLS_PK_SIGNATURE_MAX_SIZE];
+    size_t sigLen = 0;
+    mbedtls_sha256((const uint8_t*)body.data(), body.size(), hash, 0);
+    if (mbedtls_pk_sign(&key, MBEDTLS_MD_SHA256, hash, sizeof hash, sig, sizeof sig, &sigLen, rng, nullptr))
+        die("signing failed");
+    prevHash = toHex(hash, sizeof hash);
+    // Saved before storing: losing power here leaves a visible gap, never two records with one number.
+    prefs.putULong("seq", seqNo);
+    prefs.putString("prev", prevHash.c_str());
+    store(toHex(sig, sigLen) + " " + body);
+    Serial.println(body.c_str());
+}
+
+static int post(const String& signature, const String& body) {
+    static WiFiClient plain;
+    static WiFiClientSecure secure;
+    bool tls = String(SERVER_URL).startsWith("https://");
+    if (tls) secure.setCACert(SERVER_CA);
+    HTTPClient http;
+    http.setConnectTimeout(3000);
+    http.setTimeout(3000);
+    if (!http.begin(tls ? (WiFiClient&)secure : plain, SERVER_URL)) return -1;
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("X-Signature", signature);
+    int code = http.POST(body);
+    http.end();
+    return code;
+}
+
+// Sends a few queued records, oldest first. A record leaves the queue only when the server has answered for it.
+static void upload() {
+    if (WiFi.status() != WL_CONNECTED) return;
+    String oldest, newest;
+    if (!segments(oldest, newest)) return;
+    if (oldest != sendFile) {
+        sendFile = oldest;
+        sendOffset = 0;
+    }
+    File f = LittleFS.open(sendFile, "r");
+    if (!f || !f.seek(sendOffset)) return;
+    for (int i = 0; i < 5 && f.available(); i++) {
+        String line = f.readStringUntil('\n');
+        line.trim();
+        int space = line.indexOf(' ');
+        if (space > 0) {
+            int code = post(line.substring(0, space), line.substring(space + 1));
+            // 409/422: the server will never accept this one. Anything else: keep it and retry.
+            if (code != 200 && code != 409 && code != 422) {
+                Serial.printf("upload failed (%d)\n", code);
+                return;
+            }
+        }
+        sendOffset = f.position();
+    }
+    bool done = !f.available();
+    f.close();
+    if (done && sendFile != newest) LittleFS.remove(sendFile);
 }
 
 void setup() {
     Serial.begin(115200);
     delay(1000);
-    Serial.println("\n========================================================");
-    Serial.println("  TapasShield Industrial SIL Node (ESP32-S3 Firmware)");
-    Serial.println("  Anti-Falsification Ledger & Edge Spoof Detection");
-    Serial.println("========================================================");
+    pinMode(PIN_TAMPER, INPUT_PULLUP);
+    pinMode(PIN_LED_OK, OUTPUT);
+    pinMode(PIN_LED_ALARM, OUTPUT);
+    Wire.begin(PIN_SDA, PIN_SCL);
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(WIFI_SSID, WIFI_PASS);  // reconnects by itself
+    configTime(0, 0, "pool.ntp.org", "time.google.com");
 
-    pinMode(PIN_TAMPER_BTN, INPUT_PULLUP);
-    pinMode(PIN_LED_VERIFIED, OUTPUT);
-    pinMode(PIN_LED_TAMPER, OUTPUT);
-
-    digitalWrite(PIN_LED_VERIFIED, LOW);
-    digitalWrite(PIN_LED_TAMPER, LOW);
-
-    // Initialize Cryptographic Hardware Engine
-    init_cryptography();
-
-    // Prepare genesis prev_hash
-    memset(prev_hash, 0, 32);
-    bytes_to_hex(prev_hash, 32, hex_prev_hash);
+    if (!prefs.begin("tapas") || !LittleFS.begin(true)) die("flash storage failed");
+    LittleFS.mkdir("/q");
+    loadOrCreateKey();
+    seqNo = prefs.getULong("seq", 0);
+    String saved = prefs.getString("prev", "");
+    if (saved.length() == 64) prevHash = saved.c_str();
 }
 
 void loop() {
-    seq_no++;
+    static unsigned long lastRecord = 0;
+    static unsigned lastFaults = ~0u;
+    unsigned long start = millis();
 
-    // 1. Read Analog Sensors & Pushbuttons
-    int raw_pt101 = analogRead(PIN_ADC_PT101);
-    int raw_tt101 = analogRead(PIN_ADC_TT101);
-    int raw_tt102 = analogRead(PIN_ADC_TT102);
-    int raw_ft101 = analogRead(PIN_ADC_FT101);
-    int raw_at101 = analogRead(PIN_ADC_AT101);
-    bool tamper_button = (digitalRead(PIN_TAMPER_BTN) == LOW);
+    float ma[CHANNELS];
+    for (int i = 0; i < CHANNELS; i++) ma[i] = readMa(ADC_ADDR[i / 4], i % 4);
+    bool tamper = digitalRead(PIN_TAMPER) == LOW;
 
-    // If pot is unpowered or simulated baseline, provide nominal scaled defaults
-    float pt101_ma = (raw_pt101 > 100) ? adc_to_ma(raw_pt101) : 11.68f;
-    float tt101_ma = (raw_tt101 > 100) ? adc_to_ma(raw_tt101) : 12.59f;
-    float tt102_ma = (raw_tt102 > 100) ? adc_to_ma(raw_tt102) : 11.04f;
-    float ft101_ma = (raw_ft101 > 100) ? adc_to_ma(raw_ft101) : 15.20f;
-    float at101_ma = (raw_at101 > 100) ? adc_to_ma(raw_at101) : 10.72f; // ~2100 ppm nominal
-
-    // Check Hardware Tamper Button
-    if (tamper_button) {
-        pt101_ma = 0.0f; // Force wire cut on PT-101 loop
+    unsigned faults = faultBits(ma, tamper);
+    digitalWrite(PIN_LED_OK, faults ? LOW : HIGH);
+    digitalWrite(PIN_LED_ALARM, faults ? HIGH : LOW);
+    if (faults != lastFaults || start - lastRecord >= RECORD_MS) {
+        record(ma, tamper);
+        lastRecord = start;
+        lastFaults = faults;
     }
+    upload();
 
-    // Convert to engineering units
-    float pressure_bar = ma_to_val(pt101_ma, 0.0f, 25.0f);
-    float steam_temp_c = ma_to_val(tt101_ma, 0.0f, 350.0f);
-    float stack_temp_c = ma_to_val(tt102_ma, 0.0f, 500.0f);
-    float mass_flow_kgh = ma_to_val(ft101_ma, 0.0f, 5000.0f);
-    float tds_ppm = ma_to_val(at101_ma, 0.0f, 5000.0f);
-    float water_level_pct = 65.0f;
-
-    // 2. Hardware Security Check 1: Wire-Cut / Loop Open-Circuit Check on all 5 loops
-    bool wire_cut = (pt101_ma < LOOP_CUT_THRESHOLD_MA) ||
-                    (tt101_ma < LOOP_CUT_THRESHOLD_MA) ||
-                    (tt102_ma < LOOP_CUT_THRESHOLD_MA) ||
-                    (ft101_ma < LOOP_CUT_THRESHOLD_MA) ||
-                    (at101_ma < LOOP_CUT_THRESHOLD_MA);
-
-    // 3. Hardware Security Check 2: Thermodynamic Spoof Check
-    float expected_t_sat = compute_sat_temp(pressure_bar);
-    float temp_discrepancy = fabsf(steam_temp_c - expected_t_sat);
-    bool resistor_spoof = (temp_discrepancy > 5.0f && !wire_cut);
-
-    const char* tamper_status = "SECURE_VERIFIED";
-    if (wire_cut) {
-        tamper_status = "CRITICAL_LOOP_OPEN_CIRCUIT";
-    } else if (resistor_spoof) {
-        tamper_status = "SYNTHETIC_RESISTOR_SPOOF_DETECTED";
-    }
-
-    // 4. Hardware Security Check 3: Statutory Safety Check (MAWP & Low Water)
-    const char* safety_violation = "NORMAL";
-    if (pressure_bar > MAWP_BAR || water_level_pct < 25.0f) {
-        safety_violation = "IBR_CRITICAL_VIOLATION";
-    }
-
-    // LED Status Indication
-    bool is_tampered = (strcmp(tamper_status, "SECURE_VERIFIED") != 0) ||
-                       (strcmp(safety_violation, "NORMAL") != 0);
-    digitalWrite(PIN_LED_VERIFIED, is_tampered ? LOW : HIGH);
-    digitalWrite(PIN_LED_TAMPER, is_tampered ? HIGH : LOW);
-
-    // 5. Build Canonical JSON Payload (sorted keys)
-    snprintf(canonical_payload, sizeof(canonical_payload),
-        "{\"boiler_id\":\"%s\",\"co2_pct\":12.50,\"drum_water_level_pct\":%.2f,"
-        "\"expected_t_sat_c\":%.3f,\"loop_currents_ma\":{\"AT_101\":%.4f,\"FT_101\":%.4f,\"PT_101\":%.4f,\"TT_101\":%.4f,\"TT_102\":%.4f},"
-        "\"mass_flow_kgh\":%.1f,\"o2_pct\":4.20,\"ph_level\":9.80,\"pressure_bar\":%.3f,"
-        "\"prev_hash\":\"%s\",\"safety_violation\":\"%s\",\"scale_thickness_mm\":0.000,"
-        "\"seq_no\":%u,\"stack_temp_c\":%.2f,\"steam_temp_c\":%.2f,\"tamper_status\":\"%s\",\"tds_ppm\":%.1f}",
-        BOILER_ID, water_level_pct, expected_t_sat,
-        at101_ma, ft101_ma, pt101_ma, tt101_ma, tt102_ma,
-        mass_flow_kgh, pressure_bar,
-        hex_prev_hash, safety_violation,
-        (unsigned int)seq_no, stack_temp_c, steam_temp_c, tamper_status, tds_ppm
-    );
-
-    // 6. Compute SHA-256 Digest
-    mbedtls_sha256_context sha_ctx;
-    mbedtls_sha256_init(&sha_ctx);
-    mbedtls_sha256_starts(&sha_ctx, 0); // 0 = SHA-256
-    mbedtls_sha256_update(&sha_ctx, (const unsigned char*)canonical_payload, strlen(canonical_payload));
-    mbedtls_sha256_finish(&sha_ctx, curr_hash);
-    mbedtls_sha256_free(&sha_ctx);
-
-    bytes_to_hex(curr_hash, 32, hex_curr_hash);
-
-    // 7. ECDSA P-256 Signature
-    unsigned char sig[MBEDTLS_ECDSA_MAX_LEN];
-    size_t sig_len = 0;
-    hex_signature[0] = '\0';
-
-    if (crypto_ready) {
-        int ret = mbedtls_ecdsa_write_signature(
-            &ecdsa_ctx,
-            MBEDTLS_MD_SHA256,
-            curr_hash,
-            32,
-            sig,
-            sizeof(sig),
-            &sig_len,
-            mbedtls_ctr_drbg_random,
-            &ctr_drbg_ctx
-        );
-        if (ret == 0) {
-            bytes_to_hex(sig, sig_len, hex_signature);
-        } else {
-            Serial.printf("[SIL ERROR] Signing failed: -0x%04x\n", -ret);
-        }
-    }
-
-    // 8. Stream Structured JSON Output over Serial/MQTT
-    Serial.printf("{\"seq_no\":%u,\"pressure_bar\":%.3f,\"steam_temp_c\":%.2f,\"tds_ppm\":%.1f,\"tamper_status\":\"%s\","
-                  "\"curr_hash\":\"%s\",\"prev_hash\":\"%s\",\"sig\":\"%s\"}\n",
-                  (unsigned int)seq_no, pressure_bar, steam_temp_c, tds_ppm, tamper_status,
-                  hex_curr_hash, hex_prev_hash, hex_signature);
-
-    // Advance hash chain
-    memcpy(prev_hash, curr_hash, 32);
-    memcpy(hex_prev_hash, hex_curr_hash, 65);
-
-    delay(1000);
+    unsigned long spent = millis() - start;
+    if (spent < SAMPLE_MS) delay(SAMPLE_MS - spent);
 }
-

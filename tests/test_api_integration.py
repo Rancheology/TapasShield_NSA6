@@ -122,7 +122,7 @@ def test_api_eodb_endpoints(client):
     assert any("Surat" in b["cluster_name"] for b in boilers)
     assert any("Pune" in b["cluster_name"] for b in boilers)
     assert any("Ludhiana" in b["cluster_name"] for b in boilers)
-    assert "14 Days" in reg_data.get("summary", {}).get("eodb_delay_reduction", "")
+    assert all(b.get("is_sample_data") for b in boilers[1:])
 
     # 2. Test Certificate in clean state
     cert_res = client.get("/api/eodb/certificate")
@@ -146,6 +146,15 @@ def test_api_eodb_endpoints(client):
     assert cert_revoked["eodb_green_channel_status"] == "REVOKED_STATUTORY_BREACH"
     assert cert_revoked["automated_renewal_eligible"] is False
     assert len(cert_revoked["revocation_reasons"]) > 0
+
+    # Returning to normal must not erase what already happened
+    client.post("/api/scenario/1")
+    after = client.get("/api/eodb/certificate").json()
+    assert after["automated_renewal_eligible"] is False
+    assert after["telemetry_verification_summary"]["zero_mawp_violations_verified"] is False
+    client.post("/api/reset")
+    client.post("/api/scenario/4")
+    assert client.get("/api/eodb/certificate").json()["automated_renewal_eligible"] is False
 
     # Reset back to normal
     client.post("/api/reset")

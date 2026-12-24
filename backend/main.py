@@ -16,6 +16,7 @@ from backend.boiler_twin import BoilerDigitalTwin
 from backend.edge_sil_node import EdgeSILNode
 from backend.inspector_ledger import InspectorLedger
 from backend.predictive_engine import PredictiveEngine
+from backend import device
 
 # Global Singletons
 twin = BoilerDigitalTwin(boiler_id="IBR-TN-VEL-2026-0891")
@@ -125,6 +126,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+app.include_router(device.router)
 
 
 @app.get("/api/status")

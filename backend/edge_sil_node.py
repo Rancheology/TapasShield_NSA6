@@ -81,9 +81,9 @@ class EdgeSILNode:
 
     def compute_expected_t_sat(self, pressure_bar: float) -> float:
         """
-        Calculates expected saturation temperature in °C from measured pressure using IAPWS97.
+        Expected saturation temperature in °C from a gauge pressure reading, using IAPWS97.
         """
-        p_clamped = max(0.01, min(pressure_bar, 200.0))
+        p_clamped = max(0.01, min(pressure_bar + 1.01325, 200.0))  # steam tables need absolute
         p_mpa = p_clamped * 0.1
         try:
             steam = IAPWS97(P=p_mpa, x=1)
@@ -112,14 +112,17 @@ class EdgeSILNode:
         at101_rec = self.reconstruct_from_adc(adc_counts.get("AT_101", 0), 0.0, 5000.0)
         at102_rec = self.reconstruct_from_adc(adc_counts.get("AT_102", 0), 0.0, 14.0)
 
-        # In case the wire cut occurred on PT_101, check both loop_current and reconstructed current
-        measured_pressure = raw_data.get("pressure_bar", pt101_rec["value"])
-        measured_steam_temp = raw_data.get("steam_temp_c", tt101_rec["value"])
-        measured_stack_temp = raw_data.get("stack_temp_c", tt102_rec["value"])
-        measured_flow = raw_data.get("mass_flow_kgh", ft101_rec["value"])
-        measured_water_level = raw_data.get("drum_water_level_pct", lt101_rec["value"])
-        measured_tds = raw_data.get("tds_ppm", at101_rec["value"])
-        measured_ph = raw_data.get("ph_level", at102_rec["value"])
+        # Sign what the ADC saw, not what the simulator knows. Records without counts (tests) pass values in.
+        def measured(channel, key, reconstructed):
+            return reconstructed["value"] if channel in adc_counts else raw_data.get(key, 0.0)
+
+        measured_pressure = measured("PT_101", "pressure_bar", pt101_rec)
+        measured_steam_temp = measured("TT_101", "steam_temp_c", tt101_rec)
+        measured_stack_temp = measured("TT_102", "stack_temp_c", tt102_rec)
+        measured_flow = measured("FT_101", "mass_flow_kgh", ft101_rec)
+        measured_water_level = measured("LT_101", "drum_water_level_pct", lt101_rec)
+        measured_tds = measured("AT_101", "tds_ppm", at101_rec)
+        measured_ph = measured("AT_102", "ph_level", at102_rec)
         scale_thickness = raw_data.get("scale_thickness_mm", 0.0)
         co2_pct = raw_data.get("co2_pct", 12.5)
         o2_pct = raw_data.get("o2_pct", 4.2)
@@ -135,9 +138,6 @@ class EdgeSILNode:
             if current_val < 3.6:
                 wire_cut_detected = True
                 break
-        if raw_data.get("wire_cut_pt101", False):
-            wire_cut_detected = True
-
         # 3. Hardware Security Check 2: Thermodynamic Cross-Correlation Spoof Check
         expected_t_sat = self.compute_expected_t_sat(measured_pressure)
         temp_discrepancy = abs(measured_steam_temp - expected_t_sat)
@@ -147,9 +147,6 @@ class EdgeSILNode:
             variance = statistics.variance(self.pressure_history)
             if variance == 0.0000:
                 zero_variance_clamp = True
-
-        if raw_data.get("is_fixed_resistor_clamp", False):
-            zero_variance_clamp = True
 
         resistor_spoof_detected = (temp_discrepancy > 5.0) or zero_variance_clamp
 

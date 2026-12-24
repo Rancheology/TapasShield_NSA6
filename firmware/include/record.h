@@ -1,0 +1,50 @@
+// The part of the firmware with no hardware in it, so it can be tested on a PC.
+#pragma once
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string>
+
+constexpr int CHANNELS = 7;
+// Order = ADS1115 0x48 AIN0..3, then 0x49 AIN0..2. Must match backend/device.py.
+constexpr const char* NAMES[CHANNELS] = {"PT_101", "TT_101", "TT_102", "FT_101", "AT_101", "LT_101", "AT_102"};
+constexpr float SHUNT_OHM = 150.0f;
+
+// ADS1115 at +/-4.096 V full scale -> loop current in mA.
+inline float countsToMa(int16_t raw) {
+    return raw <= 0 ? 0.0f : raw * (4.096f / 32768.0f) / SHUNT_OHM * 1000.0f;
+}
+
+inline bool loopOk(float ma) { return !isnan(ma) && ma >= 3.6f && ma <= 21.0f; }
+inline float maToValue(float ma, float lo, float hi) { return lo + (ma - 4.0f) / 16.0f * (hi - lo); }
+
+// Bit per problem. Drives the red LED and forces an immediate record when it changes.
+inline unsigned faultBits(const float ma[CHANNELS], bool tamper) {
+    unsigned bits = 0;
+    for (int i = 0; i < CHANNELS; i++)
+        if (!loopOk(ma[i])) bits |= 1u << i;
+    if (loopOk(ma[0]) && maToValue(ma[0], 0, 25) > 15.0f) bits |= 1u << 7;    // over MAWP
+    if (loopOk(ma[5]) && maToValue(ma[5], 0, 100) < 25.0f) bits |= 1u << 8;   // low water
+    if (tamper) bits |= 1u << 9;
+    return bits;
+}
+
+// The exact text that gets hashed, signed and sent. NAN (no ADC reply) becomes null.
+inline std::string buildRecord(const char* boilerId, unsigned long seq, const std::string& prevHash,
+                               unsigned long ts, bool tamper, const float ma[CHANNELS]) {
+    char buf[96];
+    std::string out = "{\"boiler_id\":\"";
+    out += boilerId;
+    snprintf(buf, sizeof buf, "\",\"seq\":%lu,\"prev_hash\":\"", seq);
+    out += buf;
+    out += prevHash;
+    snprintf(buf, sizeof buf, "\",\"ts\":%lu,\"tamper_switch\":%s,\"ma\":{", ts, tamper ? "true" : "false");
+    out += buf;
+    for (int i = 0; i < CHANNELS; i++) {
+        if (isnan(ma[i])) snprintf(buf, sizeof buf, "%s\"%s\":null", i ? "," : "", NAMES[i]);
+        else snprintf(buf, sizeof buf, "%s\"%s\":%.4f", i ? "," : "", NAMES[i], ma[i]);
+        out += buf;
+    }
+    out += "}}";
+    return out;
+}

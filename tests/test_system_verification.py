@@ -25,7 +25,7 @@ from backend.predictive_engine import PredictiveEngine
 def test_iapws_saturation_physics():
     """
     Test 1: Real IAPWS-IF97 thermodynamics.
-    Verifies that at 12.0 bar (1.2 MPa), T_sat is ~187.96 °C and h_fg is accurate.
+    Verifies that at 12.0 bar absolute (1.2 MPa), T_sat is ~187.96 °C and h_fg is accurate.
     Verifies stack temperature calculation under clean and scaled tube conditions.
     """
     p_bar = 12.0
@@ -119,26 +119,12 @@ def test_thermodynamic_cross_correlation_spoof_detection():
     packet = edge.process_raw_telemetry(state)
     assert packet["payload"]["tamper_status"] == "SYNTHETIC_RESISTOR_SPOOF_DETECTED"
 
-    # Also test zero-variance clamp detection
+    # A clamp that happens to agree with the temperature is still caught: a live signal never sits perfectly still
     edge2 = EdgeSILNode()
-    # Feed 10 samples with identical pressure
+    twin2 = BoilerDigitalTwin()
+    frozen = twin2.step()
     for _ in range(10):
-        normal_state = {
-            "pressure_bar": 12.000,
-            "steam_temp_c": 188.0,
-            "stack_temp_c": 220.0,
-            "mass_flow_kgh": 3500.0,
-            "drum_water_level_pct": 65.0,
-            "tds_ppm": 2100.0,
-            "ph_level": 9.8,
-            "scale_thickness_mm": 0.0,
-            "co2_pct": 12.5,
-            "o2_pct": 4.2,
-            "adc_counts": {"PT_101": 14015},
-            "loop_currents_ma": {"PT_101": 11.68},
-            "is_fixed_resistor_clamp": True,
-        }
-        pkt = edge2.process_raw_telemetry(normal_state)
+        pkt = edge2.process_raw_telemetry(frozen)
     assert pkt["payload"]["tamper_status"] == "SYNTHETIC_RESISTOR_SPOOF_DETECTED"
 
 

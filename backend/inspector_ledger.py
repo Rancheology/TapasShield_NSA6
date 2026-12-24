@@ -275,32 +275,32 @@ class InspectorLedger:
     def get_recent_blocks(self, count: int = 50) -> List[Dict[str, Any]]:
         return [b.to_dict() for b in self.blocks[-count:]]
 
+    def exceptions(self) -> Dict[str, Any]:
+        """Everything wrong in the whole record, so a breach is not forgotten once readings recover."""
+        audit = self.audit_chain()
+        payloads = [b.payload for b in self.blocks]
+        overpressure = any(p.get("pressure_bar", 0) > 15.0 for p in payloads)
+        low_water = any(p.get("drum_water_level_pct", 100) < 25.0 for p in payloads)
+        wire_cut = any(p.get("tamper_status") == "CRITICAL_LOOP_OPEN_CIRCUIT" for p in payloads)
+        spoof = any(p.get("tamper_status") == "SYNTHETIC_RESISTOR_SPOOF_DETECTED" for p in payloads)
+        altered = not audit["chain_valid"]
+        reasons = [text for hit, text in [
+            (overpressure, "Pressure above 15.0 bar MAWP recorded"),
+            (low_water, "Drum water level below 25% recorded"),
+            (wire_cut, "Sensor loop open (<3.6 mA) recorded"),
+            (spoof, "Pressure and temperature disagreed (possible sensor spoofing)"),
+            (altered, "Stored ledger record was altered after signing"),
+        ] if hit]
+        return {"overpressure": overpressure, "wire_cut": wire_cut, "spoof": spoof,
+                "altered": altered, "reasons": reasons}
+
     def generate_eodb_certificate(self, edge_node=None, latest_snapshot=None) -> Dict[str, Any]:
         """
         Dynamically generates a cryptographically verifiable IBR Form-VI Digital
         Compliance & EODB Green-Channel Certificate for the monitored boiler.
         """
-        audit = self.audit_chain()
-        chain_valid = audit.get("chain_valid", True)
-        audit_tamper = audit.get("tampered_blocks_count", 0) > 0
-
-        active_fault = False
-        overpressure = False
-        wire_cut = False
-        spoof = False
-
-        if latest_snapshot:
-            diag = latest_snapshot.get("diagnostics", {})
-            active_fault = bool(diag.get("active_alerts"))
-            telem = latest_snapshot.get("telemetry", {})
-            if telem.get("pressure_bar", 0) > 15.0 or "OVERPRESSURE" in str(diag.get("active_alerts", [])):
-                overpressure = True
-            if "WIRE_CUT" in str(diag.get("active_alerts", [])) or telem.get("loop_current_ma", 12.0) < 3.6:
-                wire_cut = True
-            if "SPOOF" in str(diag.get("active_alerts", [])):
-                spoof = True
-
-        is_approved = chain_valid and not audit_tamper and not active_fault and not overpressure and not wire_cut and not spoof
+        found = self.exceptions()
+        is_approved = bool(self.blocks) and not found["reasons"]
         status = "APPROVED_REMOTE" if is_approved else "REVOKED_STATUTORY_BREACH"
 
         tip_hash = self.blocks[-1].current_hash if self.blocks else "0" * 64
@@ -311,22 +311,10 @@ class InspectorLedger:
 
         now_iso = datetime.now(timezone.utc).isoformat()
 
-        revocations = []
-        if overpressure:
-            revocations.append("Active MAWP Overpressure (>15.0 bar) Emergency")
-        if wire_cut:
-            revocations.append("Sensor Wire-Cut Disconnect (<3.6 mA) Detected")
-        if spoof:
-            revocations.append("Synthetic Resistor Spoofing & Zero-Variance Clamp Detected")
-        if audit_tamper or not chain_valid:
-            revocations.append("Historical Ledger SHA-256 Hash Chain Breach Detected")
-        if active_fault and not (overpressure or wire_cut or spoof):
-            revocations.append("Active Statutory Safety Alert Unresolved")
-
         cert_data = {
             "certificate_id": f"EODB-IBR-TN-2026-{seq_count:05d}",
-            "statutory_standard": "Indian Boiler Regulations (IBR 1950, Rule 392 / 2026 Revision)",
-            "statutory_form": "Form-VI: Certificate for the Use of a Boiler",
+            "statutory_standard": "Demonstration data. Not a statutory certificate.",
+            "statutory_form": "Monitoring summary to support an inspection",
             "eodb_green_channel_status": status,
             "automated_renewal_eligible": is_approved,
             "boiler_registration_id": "IBR-TN-VEL-2026-0891",
@@ -345,14 +333,13 @@ class InspectorLedger:
                 "total_verified_blocks": seq_count,
                 "sha256_chain_tip_hash": tip_hash,
                 "ecdsa_public_key_fingerprint": pub_key_fp,
-                "zero_mawp_violations_verified": not overpressure,
-                "tamper_evidence_detected": audit_tamper or not chain_valid or spoof,
-                "inspection_delay_reduction": "14 Days Manual Queue -> 0 Sec Real-Time Continuous Audit",
-            },
-            "revocation_reasons": revocations,
+                "zero_mawp_violations_verified": not found["overpressure"],
+                "tamper_evidence_detected": found["altered"] or found["spoof"] or found["wire_cut"],
+                            },
+            "revocation_reasons": found["reasons"],
             "issued_at": now_iso,
-            "valid_until": "2027-11-10T00:00:00Z" if is_approved else "REVOKED_IMMEDIATELY",
-            "digital_seal_algorithm": "ECDSA_NIST_P256_SHA256_HARDWARE_ROOTED",
+            "valid_until": "Recalculated on every request" if is_approved else "REVOKED_IMMEDIATELY",
+            "digital_seal_algorithm": "ECDSA_NIST_P256_SHA256",
         }
 
         # Sign the certificate canonical representation if edge_node is available
@@ -379,38 +366,15 @@ class InspectorLedger:
         pressure = 12.0
         stack_temp = 248.5
         eff = 83.2
-        wire_cut = False
-        spoof = False
-        overpressure = False
-
         if live_telemetry:
             pressure = live_telemetry.get("pressure_bar", 12.0)
             stack_temp = live_telemetry.get("stack_temp_c", 248.5)
-            eff = live_telemetry.get("efficiency_pct", 83.2)
-            if live_telemetry.get("loop_current_ma", 12.0) < 3.6:
-                wire_cut = True
-            if pressure > 15.0:
-                overpressure = True
-
         if live_diagnostics:
-            alerts = str(live_diagnostics.get("active_alerts", []))
-            if "SPOOF" in alerts:
-                spoof = True
-            if "WIRE_CUT" in alerts:
-                wire_cut = True
-            if "OVERPRESSURE" in alerts:
-                overpressure = True
+            eff = live_diagnostics.get("efficiency", {}).get("efficiency_pct", eff)
 
-        chain_tamper = False
-        if live_crypto:
-            chain_tamper = not live_crypto.get("signature_valid", True) or not live_crypto.get("hash_chain_valid", True)
-
-        audit = self.audit_chain()
-        if audit.get("tampered_blocks_count", 0) > 0 or not audit.get("chain_valid", True):
-            chain_tamper = True
-
-        node1_compliant = not (wire_cut or spoof or overpressure or chain_tamper)
-        node1_crypto = "TAMPER_BREACH" if chain_tamper or spoof else "VERIFIED"
+        found = self.exceptions()
+        node1_compliant = not found["reasons"]
+        node1_crypto = "TAMPER_BREACH" if found["altered"] else "VERIFIED"
         node1_eodb = "AUTO-COMPLIANT" if node1_compliant else "INSPECTOR_HOLD"
 
         nodes = [
@@ -445,7 +409,8 @@ class InspectorLedger:
                 "crypto_chain_status": "VERIFIED",
                 "eodb_inspection_status": "AUTO-COMPLIANT",
                 "is_live_sil_stream": False,
-                "last_audit_ts": "Continuous mTLS (5s ago)",
+                "is_sample_data": True,
+                "last_audit_ts": "Sample data",
                 "total_verified_packets": 14280,
             },
             {
@@ -462,7 +427,8 @@ class InspectorLedger:
                 "crypto_chain_status": "VERIFIED",
                 "eodb_inspection_status": "AUTO-COMPLIANT",
                 "is_live_sil_stream": False,
-                "last_audit_ts": "Continuous mTLS (2s ago)",
+                "is_sample_data": True,
+                "last_audit_ts": "Sample data",
                 "total_verified_packets": 28940,
             },
             {
@@ -479,7 +445,8 @@ class InspectorLedger:
                 "crypto_chain_status": "VERIFIED",
                 "eodb_inspection_status": "AUTO-COMPLIANT",
                 "is_live_sil_stream": False,
-                "last_audit_ts": "Continuous mTLS (4s ago)",
+                "is_sample_data": True,
+                "last_audit_ts": "Sample data",
                 "total_verified_packets": 19520,
             },
             {
@@ -496,7 +463,8 @@ class InspectorLedger:
                 "crypto_chain_status": "VERIFIED",
                 "eodb_inspection_status": "AUTO-COMPLIANT",
                 "is_live_sil_stream": False,
-                "last_audit_ts": "Continuous mTLS (7s ago)",
+                "is_sample_data": True,
+                "last_audit_ts": "Sample data",
                 "total_verified_packets": 31400,
             },
         ]
@@ -505,14 +473,13 @@ class InspectorLedger:
         total_count = len(nodes)
 
         return {
-            "registry_title": "National Boiler Safety & Statutory EODB Compliance Grid",
+            "registry_title": "Boiler Monitoring Grid (demonstration)",
             "oversight_authority": "Central Boilers Board (DPIIT, Ministry of Commerce & Industry)",
-            "statutory_mandate": "IBR 1950 (Continuous Digital Telemetry Revision)",
+            "statutory_mandate": "None. Proposed register; other clusters are sample data.",
             "summary": {
                 "total_registered_clusters": 5,
                 "active_states": ["Tamil Nadu", "Gujarat", "Maharashtra", "Punjab"],
                 "statutory_compliance_rate_pct": round((compliant_count / total_count) * 100, 1),
-                "eodb_delay_reduction": "14 Days Manual Visit Queue -> 0 Sec Automated Continuous Audit",
                 "total_monitored_steam_tph": 24.5,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             },

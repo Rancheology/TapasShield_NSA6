@@ -44,3 +44,6 @@ hardware/*.kicad_pcb-bak
 Thumbs.db
 .vscode/
 .idea/
+
+# Device database and test keys
+data/

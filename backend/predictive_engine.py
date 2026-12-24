@@ -70,12 +70,14 @@ class PredictiveEngine:
             "efficiency_pct": round(efficiency, 2),
         }
 
-    def compute_financial_loss(self, current_efficiency_pct: float) -> Dict[str, float]:
+    def compute_financial_loss(
+        self, current_efficiency_pct: float, baseline_pct: float = BASELINE_EFFICIENCY_PCT
+    ) -> Dict[str, float]:
         """
         Computes financial fuel penalty in ₹/hr and ₹/year resulting from
-        heat transfer degradation compared against baseline clean efficiency (86.5%).
+        heat transfer degradation compared against the clean-tube efficiency.
         """
-        if current_efficiency_pct >= self.BASELINE_EFFICIENCY_PCT:
+        if current_efficiency_pct >= baseline_pct:
             return {
                 "fuel_penalty_kg_h": 0.0,
                 "financial_loss_inr_hr": 0.0,
@@ -83,7 +85,7 @@ class PredictiveEngine:
             }
 
         # Energy conservation: Fuel_actual = Fuel_baseline * (eta_baseline / eta_actual)
-        fuel_actual_kg_h = self.BASELINE_FIRING_RATE_KG_H * (self.BASELINE_EFFICIENCY_PCT / current_efficiency_pct)
+        fuel_actual_kg_h = self.BASELINE_FIRING_RATE_KG_H * (baseline_pct / current_efficiency_pct)
         fuel_penalty_kg_h = max(0.0, fuel_actual_kg_h - self.BASELINE_FIRING_RATE_KG_H)
 
         loss_inr_hr = fuel_penalty_kg_h * self.FUEL_COST_INR_PER_KG
@@ -196,7 +198,8 @@ class PredictiveEngine:
     ) -> Dict[str, Any]:
         """Runs full predictive analytics suite on the current boiler operating state."""
         eff = self.compute_is8753_efficiency(stack_temp_c, ambient_temp_c, co2_pct, o2_pct)
-        fin = self.compute_financial_loss(eff["efficiency_pct"])
+        clean = self.compute_is8753_efficiency(t_sat_c + self.CLEAN_DELTA_T_C, ambient_temp_c, co2_pct, o2_pct)
+        fin = self.compute_financial_loss(eff["efficiency_pct"], clean["efficiency_pct"])
         scale_rul = self.analyze_scale_and_rul(stack_temp_c, t_sat_c, tick)
         chem = self.compute_water_chemistry(boiler_tds_ppm, ph_level)
 
