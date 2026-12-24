@@ -15,7 +15,7 @@ National Startup Awards 6.0, Student Innovator (18+).
 | Firmware (`firmware/`) | Reads two ADS1115 ADCs, signs with ECDSA P-256, keeps a sequence number and hash chain across reboots, buffers about 7 hours through outages, sends over Wi-Fi. **Compiles. Not yet run on hardware.** |
 | Server (`backend/device.py`) | Accepts records only from registered devices, verifies signatures, stores them in SQLite, flags gaps, reports alarms. Tested with a stand-in sender. |
 | Portal (`frontend/`) | **Live Device** tab shows stored device readings. A missing or open sensor shows as unavailable, never normal. Other tabs run on a simulator and are labelled demo mode. |
-| Circuit board (`hardware/`) | **Not ready to manufacture.** Needs a schematic, electrical rules check and a corrected layout. |
+| Circuit board (`hardware/`) | Schematic and layout for seven inputs pass the KiCad rules checks. **Not yet built or bench tested.** Loop inputs are not isolated. See `hardware/README.md`. |
 
 Not built yet: hardware key storage in the ATECC608B (the key is in ESP32 flash), a tested enclosure, any field trial.
 
@@ -62,7 +62,7 @@ If the unit's flash is erased it makes a new key and restarts its sequence, so r
 | 0x48 | PT-101 pressure, 0-25 bar | TT-101 steam temp, 0-350 °C | TT-102 flue temp, 0-500 °C | FT-101 flow, 0-5000 kg/h |
 | 0x49 | AT-101 TDS, 0-5000 ppm | LT-101 water level, 0-100 % | AT-102 flue O2, 0-25 % | spare |
 
-I2C: SDA GPIO8, SCL GPIO9. Tamper switch GPIO5, green LED GPIO6, red LED GPIO7. Each loop has a 150 ohm shunt.
+I2C: SDA GPIO8, SCL GPIO9. Tamper switch GPIO5, green LED GPIO6, red LED GPIO7. Each loop has a 150 ohm shunt. The inputs are not isolated: read [hardware/README.md](hardware/README.md) before wiring.
 
 ## Checks
 

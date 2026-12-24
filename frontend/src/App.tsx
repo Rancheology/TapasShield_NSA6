@@ -444,7 +444,7 @@ export default function App() {
         {/* Tab 3: Hardware CAD, KiCad 8 PCB & Schematic Blueprint */}
         {activeTab === 'cad' && (
           <div className="space-y-6">
-            <HardwareCADView telemetry={snapshot.telemetry} />
+            <HardwareCADView />
           </div>
         )}
 

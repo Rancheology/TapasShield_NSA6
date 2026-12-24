@@ -1,0 +1,39 @@
+Refs,Qty,Value,Footprint,Part / note
+J1,1,24V DC IN,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal","Phoenix MKDS 1,5/2-5,08"
+F1,1,0.5A 60V PTC,Fuse_2920_7451Metric,Littelfuse 2920L050/60
+D1,1,B5100C,D_SMC,"100 V 5 A Schottky, reverse polarity"
+D2,1,SMAJ33A,D_SMA,"Surge clamp, about 53 V"
+C1,1,10uF 100V,C_1210_3225Metric,100 V X7R
+PS1,1,R-78HB3.3-0.5,Converter_DCDC_RECOM_R-78HB-0.5_THT,"RECOM, 9-72 V in, 3.3 V 0.5 A out"
+C2,1,22uF 10V,C_0805_2012Metric,X5R
+C3 C4 C5 C6 C7 C8 C9 C10 C11 C12 C13 C15 C17,13,100nF,C_0603_1608Metric,X7R
+F2,1,0.2A 60V PTC,Fuse_1812_4532Metric,"Bourns MF-MSMF020/60, loop supply"
+J2,1,PT101,"TerminalBlock_Phoenix_MKDS-1,5-3-5.08_1x03_P5.08mm_Horizontal","Phoenix MKDS 1,5/3-5,08: +24V, IN, 0V"
+D3 D4 D5 D6 D7 D8 D9,7,SMAJ33A,D_SMA,Surge clamp
+F3 F4 F5 F6 F7 F8 F9,7,0.1A 60V PTC,Fuse_1812_4532Metric,"Bourns MF-MSMF010, protects the shunt"
+R1 R2 R3 R4 R5 R6 R7,7,150R 0.1% 25ppm,R_0805_2012Metric,0.25 W thin film shunt
+D10 D11 D12 D13 D14 D15 D16,7,6.2V 1.5W,D_SMA,"1SMA5920B, limits a miswired input"
+R8 R9 R10 R11 R12 R13 R14 R18 R19 R20,10,1k,R_0805_2012Metric,1%
+J3,1,TT101,"TerminalBlock_Phoenix_MKDS-1,5-3-5.08_1x03_P5.08mm_Horizontal","Phoenix MKDS 1,5/3-5,08: +24V, IN, 0V"
+J4,1,TT102,"TerminalBlock_Phoenix_MKDS-1,5-3-5.08_1x03_P5.08mm_Horizontal","Phoenix MKDS 1,5/3-5,08: +24V, IN, 0V"
+J5,1,FT101,"TerminalBlock_Phoenix_MKDS-1,5-3-5.08_1x03_P5.08mm_Horizontal","Phoenix MKDS 1,5/3-5,08: +24V, IN, 0V"
+J6,1,AT101,"TerminalBlock_Phoenix_MKDS-1,5-3-5.08_1x03_P5.08mm_Horizontal","Phoenix MKDS 1,5/3-5,08: +24V, IN, 0V"
+J7,1,LT101,"TerminalBlock_Phoenix_MKDS-1,5-3-5.08_1x03_P5.08mm_Horizontal","Phoenix MKDS 1,5/3-5,08: +24V, IN, 0V"
+J8,1,AT102,"TerminalBlock_Phoenix_MKDS-1,5-3-5.08_1x03_P5.08mm_Horizontal","Phoenix MKDS 1,5/3-5,08: +24V, IN, 0V"
+U1,1,ADS1115IDGS,TSSOP-10_3x3mm_P0.5mm,"TI, I2C 0x48"
+U2,1,ADS1115IDGS,TSSOP-10_3x3mm_P0.5mm,"TI, I2C 0x49"
+U3,1,ATECC608B,SOIC-8_3.9x4.9mm_P1.27mm,"Microchip, I2C 0x60"
+R15 R16,2,4.7k,R_0805_2012Metric,1%
+U4,1,ESP32-S3-WROOM-1-N8,ESP32-S3-WROOM-1,"Espressif, 8 MB flash"
+C14,1,10uF,C_0805_2012Metric,X5R
+R17,1,10k,R_0805_2012Metric,1%
+C16,1,1uF,C_0603_1608Metric,X7R
+SW1,1,RESET,SW_SPST_PTS645Sx43SMTR92,C&K PTS645
+SW2,1,BOOT,SW_SPST_PTS645Sx43SMTR92,C&K PTS645
+J9,1,USB-B,USB_B_OST_USB-B1HSxx_Horizontal,OST USB-B1HSxx
+U5,1,USBLC6-2SC6,SOT-23-6,"ST, USB ESD protection"
+J10,1,TAMPER SW,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",Lid switch: closed to 0V means tampered
+D17,1,GREEN,LED_0805_2012Metric,0805 lamp
+D18,1,RED,LED_0805_2012Metric,0805 lamp
+(off board),as needed,"4-20 mA loop isolator/splitter, DIN rail",-,Required for any loop that already feeds a controller or indicator
+(off board),1,Lid switch,-,Wired to J10
