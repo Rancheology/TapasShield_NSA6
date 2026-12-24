@@ -45,7 +45,7 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
   const waterY = 250 - (waterLevel / 100.0) * 115;
 
   return (
-    <div className="bg-[#111827] border border-gray-800 rounded-xl p-5 shadow-2xl relative overflow-hidden">
+    <div className="bg-black border border-gray-800 rounded-xl p-5 shadow-2xl relative overflow-hidden">
       {/* Header bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b border-gray-800/80 pb-3">
         <div className="flex items-center gap-2.5">
@@ -85,7 +85,7 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
       </div>
 
       {/* SVG Canvas */}
-      <div className="w-full aspect-[16/9] max-h-[520px] bg-[#090D16] border border-gray-800/70 rounded-xl relative flex items-center justify-center p-2">
+      <div className="w-full aspect-[16/9] max-h-[520px] bg-gray-950 border border-gray-800/70 rounded-xl relative flex items-center justify-center p-2">
         <svg
           viewBox="0 0 1000 560"
           className="w-full h-full select-none"
@@ -94,9 +94,9 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
           <defs>
             {/* Gradients */}
             <linearGradient id="drumGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#1E293B" />
-              <stop offset="50%" stopColor="#0F172A" />
-              <stop offset="100%" stopColor="#1E293B" />
+              <stop offset="0%" stopColor="#C4CFE1" />
+              <stop offset="50%" stopColor="#D5DDF0" />
+              <stop offset="100%" stopColor="#C4CFE1" />
             </linearGradient>
 
             <linearGradient id="waterGrad" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -105,13 +105,13 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
             </linearGradient>
 
             <linearGradient id="steamGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#E2E8F0" stopOpacity="0.25" />
-              <stop offset="100%" stopColor="#94A3B8" stopOpacity="0.05" />
+              <stop offset="0%" stopColor="#0F151D" stopOpacity="0.25" />
+              <stop offset="100%" stopColor="#47566B" stopOpacity="0.05" />
             </linearGradient>
 
             <linearGradient id="stackGrad" x1="0%" y1="100%" x2="0%" y2="0%">
-              <stop offset="0%" stopColor="#475569" />
-              <stop offset="100%" stopColor="#334155" />
+              <stop offset="0%" stopColor="#96A4B8" />
+              <stop offset="100%" stopColor="#AAB8CC" />
             </linearGradient>
 
             <filter id="glowFilter" x="-20%" y="-20%" width="140%" height="140%">
@@ -127,15 +127,15 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
 
           {/* BACKGROUND GRID */}
           <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1E293B" strokeWidth="0.5" strokeOpacity="0.4" />
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#C4CFE1" strokeWidth="0.5" strokeOpacity="0.4" />
           </pattern>
           <rect width="1000" height="560" fill="url(#grid)" />
 
           {/* ================= PIPING INFRASTRUCTURE ================= */}
 
           {/* Steam Header Pipe (Top Exit) */}
-          <path d="M 500 130 L 500 60 L 880 60" fill="none" stroke="#64748B" strokeWidth="14" strokeLinecap="round" />
-          <path d="M 500 130 L 500 60 L 880 60" fill="none" stroke="#CBD5E1" strokeWidth="2" strokeDasharray="6 6" />
+          <path d="M 500 130 L 500 60 L 880 60" fill="none" stroke="#74849B" strokeWidth="14" strokeLinecap="round" />
+          <path d="M 500 130 L 500 60 L 880 60" fill="none" stroke="#1E2834" strokeWidth="2" strokeDasharray="6 6" />
 
           {/* Feedwater Inlet Pipe (Left) */}
           <path d="M 80 220 L 220 220" fill="none" stroke="#0284C7" strokeWidth="10" strokeLinecap="round" />
@@ -145,7 +145,7 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
           <path d="M 500 370 L 500 480 L 760 480" fill="none" stroke="#D97706" strokeWidth="8" strokeLinecap="round" />
 
           {/* Chimney Flue Gas Stack (Right Exit) */}
-          <path d="M 780 270 L 850 270 L 850 140" fill="none" stroke="#475569" strokeWidth="24" strokeLinecap="round" />
+          <path d="M 780 270 L 850 270 L 850 140" fill="none" stroke="#96A4B8" strokeWidth="24" strokeLinecap="round" />
 
           {/* ================= BOILER SHELL & DRUM ================= */}
           {/* Main Cylindrical Shell */}
@@ -156,7 +156,7 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
             height="240"
             rx="45"
             fill="url(#drumGrad)"
-            stroke="#475569"
+            stroke="#96A4B8"
             strokeWidth="5"
           />
 
@@ -184,10 +184,10 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
             />
 
             {/* Steam Bubbles Rising in Water */}
-            <circle cx="340" cy={waterY + 35} r="3" fill="#E0F2FE" opacity="0.6" className="steam-bubble" />
-            <circle cx="480" cy={waterY + 50} r="4" fill="#E0F2FE" opacity="0.7" className="steam-bubble" />
-            <circle cx="620" cy={waterY + 25} r="3.5" fill="#E0F2FE" opacity="0.5" className="steam-bubble" />
-            <circle cx="400" cy={waterY + 65} r="2.5" fill="#E0F2FE" opacity="0.6" className="steam-bubble" />
+            <circle cx="340" cy={waterY + 35} r="3" fill="#011828" opacity="0.6" className="steam-bubble" />
+            <circle cx="480" cy={waterY + 50} r="4" fill="#011828" opacity="0.7" className="steam-bubble" />
+            <circle cx="620" cy={waterY + 25} r="3.5" fill="#011828" opacity="0.5" className="steam-bubble" />
+            <circle cx="400" cy={waterY + 65} r="2.5" fill="#011828" opacity="0.6" className="steam-bubble" />
 
             {/* Steam Space at top */}
             <rect x="220" y="130" width="560" height={waterY - 130} fill="url(#steamGrad)" />
@@ -201,11 +201,11 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
 
           {/* ================= INTERNAL FIRE-TUBES & SCALE LAYER ================= */}
           {/* Main Furnace Flue (Bottom Center) */}
-          <rect x="250" y="280" width="500" height="60" rx="12" fill="#1E293B" stroke="#334155" strokeWidth="3" />
+          <rect x="250" y="280" width="500" height="60" rx="12" fill="#C4CFE1" stroke="#AAB8CC" strokeWidth="3" />
 
           {/* Upper Return Fire-Tubes (Pass 2 & 3) */}
-          <rect x="260" y="240" width="480" height="18" rx="5" fill="#1E293B" stroke="#334155" strokeWidth="2" />
-          <rect x="260" y="195" width="480" height="18" rx="5" fill="#1E293B" stroke="#334155" strokeWidth="2" />
+          <rect x="260" y="240" width="480" height="18" rx="5" fill="#C4CFE1" stroke="#AAB8CC" strokeWidth="2" />
+          <rect x="260" y="195" width="480" height="18" rx="5" fill="#C4CFE1" stroke="#AAB8CC" strokeWidth="2" />
 
           {/* Dynamic Waterside CaCO3 Scale Coating on Tubes */}
           {scaleMm > 0.05 && (
@@ -251,8 +251,8 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
 
           {/* ================= BURNER & FLAME ASSEMBLY ================= */}
           {/* Burner Housing (Left Flange) */}
-          <path d="M 190 270 L 250 285 L 250 335 L 190 350 Z" fill="#334155" stroke="#475569" strokeWidth="3" />
-          <circle cx="190" cy="310" r="14" fill="#0F172A" stroke="#64748B" strokeWidth="2" />
+          <path d="M 190 270 L 250 285 L 250 335 L 190 350 Z" fill="#AAB8CC" stroke="#96A4B8" strokeWidth="3" />
+          <circle cx="190" cy="310" r="14" fill="#D5DDF0" stroke="#74849B" strokeWidth="2" />
 
           {/* Animated Burner Flame inside Main Flue */}
           <g className="flame-anim" style={{ transformOrigin: '255px 310px' }}>
@@ -266,7 +266,7 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
             {/* Core Intense Flame */}
             <path
               d="M 250 295 Q 320 300 370 310 Q 320 320 250 325 Z"
-              fill="#FFFFFF"
+              fill="#141414"
               opacity="0.9"
             />
           </g>
@@ -278,8 +278,8 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
 
           {/* Chimney Exhaust Smoke Particles */}
           <g opacity="0.7">
-            <circle cx="850" cy="110" r="16" fill="#475569" opacity="0.5" className="steam-bubble" />
-            <circle cx="855" cy="80" r="22" fill="#475569" opacity="0.3" className="steam-bubble" />
+            <circle cx="850" cy="110" r="16" fill="#96A4B8" opacity="0.5" className="steam-bubble" />
+            <circle cx="855" cy="80" r="22" fill="#96A4B8" opacity="0.3" className="steam-bubble" />
           </g>
 
           {/* ================= SENSOR CALLOUT BADGES (P&ID) ================= */}
@@ -290,29 +290,29 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
               width="145"
               height="50"
               rx="6"
-              fill="#0F172A"
+              fill="#D5DDF0"
               stroke={isOverpressure || isWireCut || isSpoofed ? '#EF4444' : '#10B981'}
               strokeWidth={isOverpressure ? '2.5' : '1.5'}
               className={isOverpressure ? 'animate-pulse' : ''}
             />
-            <text x="8" y="16" fill="#94A3B8" fontSize="10" fontFamily="monospace" fontWeight="bold">PT-101 DRUM PRESS</text>
-            <text x="8" y="34" fill="#F8FAFC" fontSize="15" fontFamily="monospace" fontWeight="bold">
-              {isWireCut ? '0.00' : pressure.toFixed(2)} <tspan fontSize="10" fill="#94A3B8">bar</tspan>
+            <text x="8" y="16" fill="#47566B" fontSize="10" fontFamily="monospace" fontWeight="bold">PT-101 DRUM PRESS</text>
+            <text x="8" y="34" fill="#0C141D" fontSize="15" fontFamily="monospace" fontWeight="bold">
+              {isWireCut ? '0.00' : pressure.toFixed(2)} <tspan fontSize="10" fill="#47566B">bar</tspan>
             </text>
             <text x="8" y="45" fill={isWireCut ? '#EF4444' : '#10B981'} fontSize="9" fontFamily="monospace">
               {(loopCurrents['PT_101'] ?? 11.68).toFixed(2)} mA | {adcCounts['PT_101'] ?? 14015} cnt
             </text>
             {/* Lead line */}
-            <line x1="72" y1="50" x2="72" y2="120" stroke="#64748B" strokeWidth="1.5" strokeDasharray="2 2" />
+            <line x1="72" y1="50" x2="72" y2="120" stroke="#74849B" strokeWidth="1.5" strokeDasharray="2 2" />
             <circle cx="72" cy="120" r="4" fill="#10B981" />
           </g>
 
           {/* TT-101 (Steam Header Temp) */}
           <g transform="translate(680, 10)">
-            <rect width="140" height="50" rx="6" fill="#0F172A" stroke="#06B6D4" strokeWidth="1.5" />
-            <text x="8" y="16" fill="#94A3B8" fontSize="10" fontFamily="monospace" fontWeight="bold">TT-101 STEAM TEMP</text>
-            <text x="8" y="34" fill="#F8FAFC" fontSize="15" fontFamily="monospace" fontWeight="bold">
-              {steamTemp.toFixed(1)} <tspan fontSize="10" fill="#94A3B8">°C</tspan>
+            <rect width="140" height="50" rx="6" fill="#D5DDF0" stroke="#06B6D4" strokeWidth="1.5" />
+            <text x="8" y="16" fill="#47566B" fontSize="10" fontFamily="monospace" fontWeight="bold">TT-101 STEAM TEMP</text>
+            <text x="8" y="34" fill="#0C141D" fontSize="15" fontFamily="monospace" fontWeight="bold">
+              {steamTemp.toFixed(1)} <tspan fontSize="10" fill="#47566B">°C</tspan>
             </text>
             <text x="8" y="45" fill="#06B6D4" fontSize="9" fontFamily="monospace">
               {(loopCurrents['TT_101'] ?? 12.59).toFixed(2)} mA | T_sat: {(rawPhysics?.t_sat_c ?? 187.96).toFixed(1)}°C
@@ -328,15 +328,15 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
               width="145"
               height="50"
               rx="6"
-              fill="#0F172A"
-              stroke={scaleMm > 1.0 ? '#EF4444' : scaleMm > 0.4 ? '#F59E0B' : '#64748B'}
+              fill="#D5DDF0"
+              stroke={scaleMm > 1.0 ? '#EF4444' : scaleMm > 0.4 ? '#F59E0B' : '#74849B'}
               strokeWidth="1.5"
             />
-            <text x="8" y="16" fill="#94A3B8" fontSize="10" fontFamily="monospace" fontWeight="bold">TT-102 STACK TEMP</text>
-            <text x="8" y="34" fill="#F8FAFC" fontSize="15" fontFamily="monospace" fontWeight="bold">
-              {stackTemp.toFixed(1)} <tspan fontSize="10" fill="#94A3B8">°C</tspan>
+            <text x="8" y="16" fill="#47566B" fontSize="10" fontFamily="monospace" fontWeight="bold">TT-102 STACK TEMP</text>
+            <text x="8" y="34" fill="#0C141D" fontSize="15" fontFamily="monospace" fontWeight="bold">
+              {stackTemp.toFixed(1)} <tspan fontSize="10" fill="#47566B">°C</tspan>
             </text>
-            <text x="8" y="45" fill={scaleMm > 0.4 ? '#F59E0B' : '#94A3B8'} fontSize="9" fontFamily="monospace">
+            <text x="8" y="45" fill={scaleMm > 0.4 ? '#F59E0B' : '#47566B'} fontSize="9" fontFamily="monospace">
               {(loopCurrents['TT_102'] ?? 11.04).toFixed(2)} mA | ΔT: +{(stackTemp - (rawPhysics?.t_sat_c ?? 187.96)).toFixed(1)}°C
             </text>
             {/* Lead line */}
@@ -346,10 +346,10 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
 
           {/* FT-101 (Feedwater & Steam Flow) */}
           <g transform="translate(20, 160)">
-            <rect width="140" height="50" rx="6" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.5" />
-            <text x="8" y="16" fill="#94A3B8" fontSize="10" fontFamily="monospace" fontWeight="bold">FT-101 STEAM FLOW</text>
-            <text x="8" y="34" fill="#F8FAFC" fontSize="15" fontFamily="monospace" fontWeight="bold">
-              {flow.toFixed(0)} <tspan fontSize="10" fill="#94A3B8">kg/hr</tspan>
+            <rect width="140" height="50" rx="6" fill="#D5DDF0" stroke="#38BDF8" strokeWidth="1.5" />
+            <text x="8" y="16" fill="#47566B" fontSize="10" fontFamily="monospace" fontWeight="bold">FT-101 STEAM FLOW</text>
+            <text x="8" y="34" fill="#0C141D" fontSize="15" fontFamily="monospace" fontWeight="bold">
+              {flow.toFixed(0)} <tspan fontSize="10" fill="#47566B">kg/hr</tspan>
             </text>
             <text x="8" y="45" fill="#38BDF8" fontSize="9" fontFamily="monospace">
               {(loopCurrents['FT_101'] ?? 15.20).toFixed(2)} mA | 100% Load
@@ -365,14 +365,14 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
               width="140"
               height="50"
               rx="6"
-              fill="#0F172A"
+              fill="#D5DDF0"
               stroke={isLowWater ? '#EF4444' : '#0284C7'}
               strokeWidth={isLowWater ? '2' : '1.5'}
               className={isLowWater ? 'animate-pulse' : ''}
             />
-            <text x="8" y="16" fill="#94A3B8" fontSize="10" fontFamily="monospace" fontWeight="bold">LT-101 DRUM LEVEL</text>
+            <text x="8" y="16" fill="#47566B" fontSize="10" fontFamily="monospace" fontWeight="bold">LT-101 DRUM LEVEL</text>
             <text x="8" y="34" fill={isLowWater ? '#EF4444' : '#38BDF8'} fontSize="15" fontFamily="monospace" fontWeight="bold">
-              {waterLevel.toFixed(1)} <tspan fontSize="10" fill="#94A3B8">%</tspan>
+              {waterLevel.toFixed(1)} <tspan fontSize="10" fill="#47566B">%</tspan>
             </text>
             <text x="8" y="45" fill={isLowWater ? '#EF4444' : '#0284C7'} fontSize="9" fontFamily="monospace">
               {isLowWater ? 'CRITICAL LOW WATER' : 'NORMAL WATER LEVEL'}
@@ -381,10 +381,10 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
 
           {/* AT-101 (Blowdown TDS / pH) */}
           <g transform="translate(680, 450)">
-            <rect width="150" height="50" rx="6" fill="#0F172A" stroke="#D97706" strokeWidth="1.5" />
-            <text x="8" y="16" fill="#94A3B8" fontSize="10" fontFamily="monospace" fontWeight="bold">AT-101 WATER QUALITY</text>
-            <text x="8" y="34" fill="#F8FAFC" fontSize="15" fontFamily="monospace" fontWeight="bold">
-              {tds.toFixed(0)} <tspan fontSize="10" fill="#94A3B8">ppm</tspan> | pH {ph.toFixed(1)}
+            <rect width="150" height="50" rx="6" fill="#D5DDF0" stroke="#D97706" strokeWidth="1.5" />
+            <text x="8" y="16" fill="#47566B" fontSize="10" fontFamily="monospace" fontWeight="bold">AT-101 WATER QUALITY</text>
+            <text x="8" y="34" fill="#0C141D" fontSize="15" fontFamily="monospace" fontWeight="bold">
+              {tds.toFixed(0)} <tspan fontSize="10" fill="#47566B">ppm</tspan> | pH {ph.toFixed(1)}
             </text>
             <text x="8" y="45" fill="#D97706" fontSize="9" fontFamily="monospace">
               CoC: {((diagnostics?.chemistry?.cycles_of_concentration) ?? 6.0).toFixed(1)}x | Soft Feed
@@ -397,13 +397,13 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
               width="240"
               height="36"
               rx="6"
-              fill="#18181B"
-              stroke={scaleMm > 1.0 ? '#EF4444' : scaleMm > 0.3 ? '#F59E0B' : '#27272A'}
+              fill="#E4E4E7"
+              stroke={scaleMm > 1.0 ? '#EF4444' : scaleMm > 0.3 ? '#F59E0B' : '#D5D5D8'}
               strokeWidth="1.5"
             />
-            <text x="12" y="22" fill="#E4E4E7" fontSize="11" fontFamily="monospace">
+            <text x="12" y="22" fill="#18181B" fontSize="11" fontFamily="monospace">
               CaCO₃ SCALE: <tspan fontWeight="bold" fill={scaleMm > 1.0 ? '#EF4444' : scaleMm > 0.3 ? '#F59E0B' : '#10B981'}>{scaleMm.toFixed(2)} mm</tspan>
-              <tspan fill="#71717A"> (ΔT: +{(stackTemp - (rawPhysics?.t_sat_c ?? 187.96)).toFixed(1)}°C)</tspan>
+              <tspan fill="#85858E"> (ΔT: +{(stackTemp - (rawPhysics?.t_sat_c ?? 187.96)).toFixed(1)}°C)</tspan>
             </text>
           </g>
         </svg>

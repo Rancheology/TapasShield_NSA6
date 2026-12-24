@@ -94,6 +94,16 @@ export default function LiveDeviceView() {
         </div>
       )}
 
+      {summary?.audit.altered.length > 0 && (
+        <div role="alert" className="p-4 rounded-xl border-4 border-red-500 bg-red-950">
+          <div className="text-2xl font-black text-red-400">RECORD ALTERED AFTER SIGNING</div>
+          <div className="text-base">
+            Record {summary.audit.altered.map((a: any) => `#${a.seq}`).join(', ')} no longer matches the device&apos;s
+            signature. Someone changed the stored data.
+          </div>
+        </div>
+      )}
+
       {latest && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {Object.entries<any>(latest.channels).map(([key, c]) => (
@@ -147,9 +157,9 @@ export default function LiveDeviceView() {
           </thead>
           <tbody>
             {view.records.map((r: any) => (
-              <tr key={r.seq} className="border-t border-gray-800">
+              <tr key={r.seq} className={`border-t border-gray-800 ${r.altered ? 'bg-red-950 font-bold text-red-400' : ''}`}>
                 <td className="py-1">#{r.seq}{!r.chain_ok && ' (gap)'}</td>
-                <td>{measured(r.ts)}</td>
+                <td>{r.altered ? 'not shown' : measured(r.ts)}</td>
                 <td>{r.alarms.map((a: any) => a.code.replace(/_/g, ' ')).join(', ') || 'none'}</td>
                 <td className="font-mono">{r.hash.slice(0, 16)}…</td>
               </tr>

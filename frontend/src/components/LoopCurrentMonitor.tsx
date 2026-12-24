@@ -18,7 +18,7 @@ export const LoopCurrentMonitor: React.FC<LoopCurrentMonitorProps> = ({
       tag: 'PT-101',
       name: 'Drum Steam Pressure',
       key: 'PT_101',
-      afe: 'U3 ADS1115 (AIN0)',
+      afe: 'U1 ADS1115 (AIN0)',
       adcType: '16-bit ΔΣ',
       unit: 'bar',
       min: 0.0,
@@ -29,7 +29,7 @@ export const LoopCurrentMonitor: React.FC<LoopCurrentMonitorProps> = ({
       tag: 'TT-101',
       name: 'Steam Header Temp (PT100)',
       key: 'TT_101',
-      afe: 'U3 ADS1115 (AIN1)',
+      afe: 'U1 ADS1115 (AIN1)',
       adcType: '16-bit ΔΣ',
       unit: '°C',
       min: 0.0,
@@ -40,7 +40,7 @@ export const LoopCurrentMonitor: React.FC<LoopCurrentMonitorProps> = ({
       tag: 'TT-102',
       name: 'Flue Stack Temp (K-Type)',
       key: 'TT_102',
-      afe: 'U3 ADS1115 (AIN2)',
+      afe: 'U1 ADS1115 (AIN2)',
       adcType: '16-bit ΔΣ',
       unit: '°C',
       min: 0.0,
@@ -51,7 +51,7 @@ export const LoopCurrentMonitor: React.FC<LoopCurrentMonitorProps> = ({
       tag: 'FT-101',
       name: 'Steam Mass Flow',
       key: 'FT_101',
-      afe: 'U3 ADS1115 (AIN3)',
+      afe: 'U1 ADS1115 (AIN3)',
       adcType: '16-bit ΔΣ',
       unit: 'kg/hr',
       min: 0.0,
@@ -62,8 +62,8 @@ export const LoopCurrentMonitor: React.FC<LoopCurrentMonitorProps> = ({
       tag: 'AT-101',
       name: 'Blowdown TDS & Quality',
       key: 'AT_101',
-      afe: 'U1 ESP32-S3 (GPIO4 / ADC1_CH3)',
-      adcType: '12-bit SAR',
+      afe: 'U2 ADS1115 (AIN0)',
+      adcType: '16-bit ΔΣ',
       unit: 'ppm',
       min: 0.0,
       max: 5000.0,
@@ -73,8 +73,8 @@ export const LoopCurrentMonitor: React.FC<LoopCurrentMonitorProps> = ({
       tag: 'LT-101',
       name: 'Drum Water Level',
       key: 'LT_101',
-      afe: 'Derived Level Transducer',
-      adcType: '16-bit',
+      afe: 'U2 ADS1115 (AIN1)',
+      adcType: '16-bit ΔΣ',
       unit: '%',
       min: 0.0,
       max: 100.0,
@@ -83,7 +83,7 @@ export const LoopCurrentMonitor: React.FC<LoopCurrentMonitorProps> = ({
   ];
 
   return (
-    <div className="bg-[#111827] border border-gray-800 rounded-xl p-5 shadow-2xl">
+    <div className="bg-black border border-gray-800 rounded-xl p-5 shadow-2xl">
       {/* Title */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b border-gray-800/80 pb-3">
         <div className="flex items-center gap-2.5">
@@ -95,7 +95,7 @@ export const LoopCurrentMonitor: React.FC<LoopCurrentMonitorProps> = ({
               Industrial 4–20 mA Current Loop & ADS1115 AFE Inspector
             </h3>
             <p className="text-xs font-mono text-gray-400">
-              150.0 Ω ±0.05% Precision Shunt Resistors | PGA Gain = ±4.096V (125 µV/LSB) | IEC 60381-1
+              150.0 Ω ±0.1% Precision Shunt Resistors | PGA Gain = ±4.096V (125 µV/LSB) | IEC 60381-1
             </p>
           </div>
         </div>
@@ -194,19 +194,8 @@ export const LoopCurrentMonitor: React.FC<LoopCurrentMonitorProps> = ({
                   <span className="text-gray-200">{vShunt} V</span>
                 </div>
                 <div className="text-right">
-                  {ch.key === 'AT_101' ? (
-                    <>
-                      <span className="text-gray-500">ADC12: </span>
-                      <span className="text-cyan-300 font-semibold">
-                        {Math.min(4095, Math.round((ma * 0.150 / 3.3) * 4095))} cnt
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-gray-500">ADC16: </span>
-                      <span className="text-gray-200">{counts} cnt</span>
-                    </>
-                  )}
+                  <span className="text-gray-500">ADC16: </span>
+                  <span className="text-gray-200">{counts} cnt</span>
                 </div>
               </div>
             </div>

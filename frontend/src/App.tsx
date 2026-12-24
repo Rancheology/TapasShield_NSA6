@@ -189,7 +189,7 @@ export default function App() {
   const seqNo = snapshot?.telemetry?.seq_no ?? 0;
 
   return (
-    <div className="min-h-screen bg-[#090D16] text-gray-100 flex flex-col font-sans">
+    <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col font-sans">
       {/* 1. Persistent NSA 6.0 Jury Control Bar */}
       <JuryControlBar
         activeScenario={activeScenario}
@@ -200,7 +200,7 @@ export default function App() {
       />
 
       {/* 2. Primary Navigation Header */}
-      <header className="bg-[#0F172A] border-b border-gray-800/80 px-6 py-3.5">
+      <header className="bg-gray-900 border-b border-gray-800/80 px-6 py-3.5">
         <div className="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-4">
           {/* Logo & Platform Info */}
           <div className="flex items-center gap-3.5">
@@ -231,7 +231,7 @@ export default function App() {
       </header>
 
       {/* Stakeholder Role Switcher Bar */}
-      <div className="bg-[#0B101D] border-b border-gray-800 px-6 py-2.5 shadow-inner">
+      <div className="bg-gray-900 border-b border-gray-800 px-6 py-2.5 shadow-inner">
         <div className="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-mono font-extrabold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
@@ -240,7 +240,7 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center bg-[#151D30] p-1 rounded-xl border border-gray-700/80 gap-1">
+          <div className="flex flex-wrap items-center bg-gray-900 p-1 rounded-xl border border-gray-700/80 gap-1">
             <button
               onClick={() => setActiveTab('live')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
@@ -338,7 +338,7 @@ export default function App() {
           <div className="space-y-6">
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
               {/* Left Column: Business SCADA & Predictive Maintenance */}
-              <div className="space-y-6 bg-[#0c1222]/90 p-5 rounded-2xl border border-emerald-500/40 shadow-2xl">
+              <div className="space-y-6 bg-gray-900/90 p-5 rounded-2xl border border-emerald-500/40 shadow-2xl">
                 <div className="flex flex-wrap items-center justify-between pb-3 border-b border-gray-800 gap-2">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400">
@@ -371,7 +371,7 @@ export default function App() {
               </div>
 
               {/* Right Column: State & Central Govt Inspector Online Register */}
-              <div className="space-y-6 bg-[#0c1222]/90 p-5 rounded-2xl border border-cyan-500/40 shadow-2xl">
+              <div className="space-y-6 bg-gray-900/90 p-5 rounded-2xl border border-cyan-500/40 shadow-2xl">
                 <div className="flex flex-wrap items-center justify-between pb-3 border-b border-gray-800 gap-2">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-lg bg-cyan-500/20 text-cyan-400">
@@ -457,7 +457,7 @@ export default function App() {
       </main>
 
       {/* 4. Industrial SCADA Footer */}
-      <footer className="bg-[#090D16] border-t border-gray-800/80 px-6 py-4 mt-auto text-xs font-mono text-gray-500">
+      <footer className="bg-gray-950 border-t border-gray-800/80 px-6 py-4 mt-auto text-xs font-mono text-gray-500">
         <div className="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />

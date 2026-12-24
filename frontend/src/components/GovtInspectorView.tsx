@@ -101,7 +101,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Banner: Central Boilers Board & Regulatory Portal */}
-      <div className="bg-[#111827] border border-gray-800 rounded-xl p-5 shadow-2xl relative overflow-hidden">
+      <div className="bg-black border border-gray-800 rounded-xl p-5 shadow-2xl relative overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-800/80 pb-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-800 flex items-center justify-center shadow-lg">
@@ -239,7 +239,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
       </div>
 
       {/* Central Govt (DPIIT / Central Boilers Board) National Cluster Grid */}
-      <div className="bg-[#111827] border border-gray-800 rounded-xl p-5 shadow-2xl">
+      <div className="bg-black border border-gray-800 rounded-xl p-5 shadow-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b border-gray-800/80 pb-3">
           <div className="flex items-center gap-2.5">
             <Globe className="w-5 h-5 text-cyan-400" />
@@ -354,7 +354,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
       </div>
 
       {/* Live Hash-Chained Blockchain Stream */}
-      <div className="bg-[#111827] border border-gray-800 rounded-xl p-5 shadow-2xl">
+      <div className="bg-black border border-gray-800 rounded-xl p-5 shadow-2xl">
         <div className="flex items-center justify-between mb-4 border-b border-gray-800/80 pb-3">
           <div>
             <h3 className="text-sm font-bold text-gray-100 uppercase tracking-wide flex items-center gap-2">
@@ -473,7 +473,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
       {/* Public Key Modal */}
       {showKeyModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#111827] border border-gray-800 rounded-xl max-w-2xl w-full p-6 shadow-2xl relative">
+          <div className="bg-black border border-gray-800 rounded-xl max-w-2xl w-full p-6 shadow-2xl relative">
             <div className="flex items-center justify-between pb-3 border-b border-gray-800 mb-4">
               <div className="flex items-center gap-2">
                 <Key className="w-5 h-5 text-emerald-400" />
@@ -493,7 +493,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
               The simulator makes this key when the server starts. A real device keeps its own key and is registered once.
             </p>
 
-            <pre className="bg-[#090D16] p-4 rounded-lg border border-gray-800 text-[11px] font-mono text-emerald-400 overflow-x-auto select-all">
+            <pre className="bg-gray-950 p-4 rounded-lg border border-gray-800 text-[11px] font-mono text-emerald-400 overflow-x-auto select-all">
               {cryptoState?.public_key_pem || 'No public key registered yet.'}
             </pre>
 
@@ -512,7 +512,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
       {/* Digital IBR Form-VI EODB Certificate Modal */}
       {showCertModal && certificateData && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#0B1120] border-2 border-emerald-600/80 rounded-2xl max-w-3xl w-full p-8 shadow-[0_0_50px_rgba(16,185,129,0.25)] relative my-8">
+          <div className="bg-gray-900 border-2 border-emerald-600/80 rounded-2xl max-w-3xl w-full p-8 shadow-[0_0_50px_rgba(16,185,129,0.25)] relative my-8">
             {/* Header: Ashoka Lion & Govt Identity */}
             <div className="text-center pb-5 border-b border-gray-700/80 relative">
               <button

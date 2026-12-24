@@ -75,7 +75,7 @@ export const JuryControlBar: React.FC<JuryControlBarProps> = ({
   ];
 
   return (
-    <div className="bg-[#0D1322] border-b border-gray-800 sticky top-0 z-50 backdrop-blur-md px-4 py-2.5 shadow-xl">
+    <div className="bg-gray-900 border-b border-gray-800 sticky top-0 z-50 backdrop-blur-md px-4 py-2.5 shadow-xl">
       <div className="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-3">
         {/* Left: Branding & Status */}
         <div className="flex items-center gap-3">
@@ -112,7 +112,7 @@ export const JuryControlBar: React.FC<JuryControlBarProps> = ({
                 onClick={() => onSelectScenario(s.id)}
                 title={s.desc}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all duration-200 ${
-                  isActive ? s.activeClass : `bg-[#131B2E] border-gray-700/80 ${s.btnClass}`
+                  isActive ? s.activeClass : `bg-gray-900 border-gray-700/80 ${s.btnClass}`
                 }`}
               >
                 <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-inherit animate-pulse' : 'text-gray-400'}`} />

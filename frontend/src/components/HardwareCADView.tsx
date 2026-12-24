@@ -21,7 +21,7 @@ export const HardwareCADView: React.FC = () => {
   }, []);
 
   return (
-    <div className="bg-[#111827] border border-gray-800 rounded-xl p-5 space-y-4 text-gray-200">
+    <div className="bg-black border border-gray-800 rounded-xl p-5 space-y-4 text-gray-200">
       <div>
         <h2 className="text-base font-bold uppercase">Edge board, rev B</h2>
         <p className="text-xs text-gray-400">
