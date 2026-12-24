@@ -356,7 +356,7 @@ export default function App() {
                 />
               </div>
 
-              {/* Right Column: State & Central Govt Inspector Online Register */}
+              {/* Right Column: Inspector view */}
               <div className="space-y-6 bg-gray-900/90 p-5 rounded-2xl border border-cyan-500/40 shadow-2xl">
                 <div className="flex flex-wrap items-center justify-between pb-3 border-b border-gray-800 gap-2">
                   <div className="flex items-center gap-2.5">

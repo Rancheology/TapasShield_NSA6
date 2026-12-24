@@ -181,7 +181,7 @@ export const PlantScadaView: React.FC<PlantScadaViewProps> = ({
         <div className="bg-black border border-gray-800 rounded-xl p-5 shadow-xl">
           <h3 className="text-sm font-bold text-gray-100 uppercase tracking-wide mb-3 flex items-center gap-2">
             <Droplets className="w-4 h-4 text-blue-400" />
-            Water Quality, pH & Cycles of Concentration (CoC)
+            Water Quality & Cycles of Concentration (CoC)
           </h3>
 
           <div className="space-y-3 text-xs font-mono">
@@ -198,11 +198,6 @@ export const PlantScadaView: React.FC<PlantScadaViewProps> = ({
             <div className="flex justify-between p-2.5 rounded bg-gray-900 border border-gray-800">
               <span className="text-gray-400">Cycles of Concentration (CoC):</span>
               <span className="font-bold text-cyan-400">{(chem.cycles_of_concentration ?? 6.0).toFixed(2)}x</span>
-            </div>
-
-            <div className="flex justify-between p-2.5 rounded bg-gray-900 border border-gray-800">
-              <span className="text-gray-400">Boiler Water pH:</span>
-              <span className="font-bold text-emerald-400">{(chem.ph_level ?? 9.8).toFixed(1)} (Optimal 9.5-10.5)</span>
             </div>
 
             <div className="flex justify-between p-2.5 rounded bg-gray-900 border border-gray-800">

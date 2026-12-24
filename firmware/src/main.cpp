@@ -32,6 +32,8 @@
 #error "add RATED_BAR (the boiler's rated pressure) to secrets.h"
 #endif
 // Outside this range the server refuses every record, and the device would drop them.
+static_assert(RATED_BAR > 0 && RATED_BAR < 25, "RATED_BAR must be between 0 and 25 bar");
+// Outside this range the server refuses every record, and the device would drop them.
 static_assert(RATED_BAR > 0 && RATED_BAR <= 24.99, "RATED_BAR must be above 0 and at most 24.99 bar");
 
 constexpr int PIN_SDA = 8, PIN_SCL = 9, PIN_TAMPER = 5, PIN_LED_OK = 6, PIN_LED_ALARM = 7;

@@ -95,7 +95,8 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
   };
 
   const isVerified = cryptoState?.signature_valid && cryptoState?.hash_chain_valid;
-  const isTampered = cryptoState?.hash_chain_valid === false || (auditReport && !auditReport.chain_valid);
+  const isTampered = cryptoState?.hash_chain_valid === false || (auditReport && !auditReport.chain_valid) ||
+    nationalRegistry?.nodes?.[0]?.crypto_chain_status === 'TAMPER_BREACH';
   const isRevoked = certificateData?.eodb_green_channel_status === 'REVOKED_STATUTORY_BREACH' || isTampered;
 
   return (
@@ -238,7 +239,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
         </div>
       </div>
 
-      {/* Central Govt (DPIIT / Central Boilers Board) National Cluster Grid */}
+      {/* Sample multi-boiler table */}
       <div className="bg-black border border-gray-800 rounded-xl p-5 shadow-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b border-gray-800/80 pb-3">
           <div className="flex items-center gap-2.5">
@@ -272,18 +273,18 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
               <tr className="border-b border-gray-800 text-gray-400 bg-gray-950/60">
                 <th className="py-2.5 px-3">Registration ID</th>
                 <th className="py-2.5 px-3">Cluster / State</th>
-                <th className="py-2.5 px-3">Owner MSME</th>
+                <th className="py-2.5 px-3">Owner</th>
                 <th className="py-2.5 px-3 text-right">Pressure / MAWP</th>
                 <th className="py-2.5 px-3 text-right">Stack Temp</th>
                 <th className="py-2.5 px-3 text-right">Efficiency</th>
                 <th className="py-2.5 px-3 text-center">Crypto Chain</th>
-                <th className="py-2.5 px-3 text-center">EODB Status</th>
+                <th className="py-2.5 px-3 text-center">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-800/60">
               {(nationalRegistry?.boilers || []).map((boiler: any) => {
                 const isLive = boiler.is_live_sil_stream;
-                const isCompliant = boiler.eodb_inspection_status === 'AUTO-COMPLIANT';
+                const isCompliant = boiler.eodb_inspection_status === 'NO EXCEPTIONS';
 
                 return (
                   <tr 
@@ -342,7 +343,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
                           ? 'bg-teal-950/70 border-teal-600 text-teal-300'
                           : 'bg-red-950/80 border-red-500 text-red-200 shadow-[0_0_10px_rgba(239,68,68,0.3)] animate-pulse'
                       }`}>
-                        {isCompliant ? 'AUTO-COMPLIANT' : 'INSPECTOR HOLD'}
+                        {isCompliant ? 'NO EXCEPTIONS' : 'INSPECTOR HOLD'}
                       </span>
                     </td>
                   </tr>
@@ -509,7 +510,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
         </div>
       )}
 
-      {/* Digital IBR Form-VI EODB Certificate Modal */}
+      {/* Monitoring summary modal */}
       {showCertModal && certificateData && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-gray-900 border-2 border-emerald-600/80 rounded-2xl max-w-3xl w-full p-8 shadow-[0_0_50px_rgba(16,185,129,0.25)] relative my-8">
@@ -612,7 +613,7 @@ export const GovtInspectorView: React.FC<GovtInspectorViewProps> = ({
                   Boiler Installation &amp; Ownership
                 </div>
                 <div><span className="text-gray-400">Registration ID:</span> <strong className="text-white">{certificateData.boiler_registration_id}</strong></div>
-                <div><span className="text-gray-400">Owner MSME:</span> <span className="text-gray-200">{certificateData.owner_msme_name}</span></div>
+                <div><span className="text-gray-400">Owner:</span> <span className="text-gray-200">{certificateData.owner_msme_name}</span></div>
                 <div><span className="text-gray-400">Location:</span> <span className="text-gray-300 text-[11px]">{certificateData.location}</span></div>
                 <div><span className="text-gray-400">Boiler Type:</span> <span className="text-gray-200">{certificateData.boiler_rating?.type}</span></div>
                 <div><span className="text-gray-400">Max Allowable Working Pressure (MAWP):</span> <strong className="text-emerald-400">{certificateData.boiler_rating?.mawp_bar} bar</strong></div>

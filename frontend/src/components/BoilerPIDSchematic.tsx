@@ -18,7 +18,6 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
   const flow = telemetry?.mass_flow_kgh ?? 3500.0;
   const waterLevel = telemetry?.drum_water_level_pct ?? 65.0;
   const tds = telemetry?.tds_ppm ?? 2100.0;
-  const ph = telemetry?.ph_level ?? 9.8;
   const tamperStatus = telemetry?.tamper_status ?? 'SECURE_VERIFIED';
   const safetyViolation = telemetry?.safety_violation ?? 'NORMAL';
 
@@ -330,12 +329,12 @@ export const BoilerPIDSchematic: React.FC<BoilerPIDSchematicProps> = ({
             </text>
           </g>
 
-          {/* AT-101 (Blowdown TDS / pH) */}
+          {/* AT-101 (Blowdown TDS) */}
           <g transform="translate(680, 450)">
             <rect width="150" height="50" rx="6" fill="#D5DDF0" stroke="#D97706" strokeWidth="1.5" />
             <text x="8" y="16" fill="#47566B" fontSize="10" fontFamily="monospace" fontWeight="bold">AT-101 WATER QUALITY</text>
             <text x="8" y="34" fill="#0C141D" fontSize="15" fontFamily="monospace" fontWeight="bold">
-              {tds.toFixed(0)} <tspan fontSize="10" fill="#47566B">ppm</tspan> | pH {ph.toFixed(1)}
+              {tds.toFixed(0)} <tspan fontSize="10" fill="#47566B">ppm</tspan>
             </text>
             <text x="8" y="45" fill="#D97706" fontSize="9" fontFamily="monospace">
               CoC: {((diagnostics?.chemistry?.cycles_of_concentration) ?? 6.0).toFixed(1)}x | Soft Feed

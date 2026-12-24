@@ -1,5 +1,5 @@
 """
-TapasShield Industrial SCADA & Statutory Backend (NSA 6.0)
+TapasShield backend: device records plus a boiler simulator (NSA 6.0)
 FastAPI Server + WebSocket Telemetry Stream + Cryptographic Inspector API.
 """
 
@@ -13,14 +13,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from backend.boiler_twin import BoilerDigitalTwin
-from backend.edge_sil_node import EdgeSILNode
+from backend.edge_node import EdgeNode
 from backend.inspector_ledger import InspectorLedger
 from backend.predictive_engine import PredictiveEngine
 from backend import device
 
 # Global Singletons
 twin = BoilerDigitalTwin(boiler_id="DEMO-BOILER-01")
-edge_node = EdgeSILNode(boiler_id="DEMO-BOILER-01")
+edge_node = EdgeNode(boiler_id="DEMO-BOILER-01")
 inspector_ledger = InspectorLedger(public_key=edge_node.get_public_key())
 predictive_engine = PredictiveEngine()
 
@@ -113,8 +113,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="TapasShield IIoT Boiler Platform (NSA 6.0)",
-    description="Anti-Falsification Ledger, Hardware SIL Node, and Predictive Maintenance Engine",
+    title="TapasShield boiler records (prototype)",
+    description="Signed boiler records and a simulator. Prototype: not a certified safety or government system.",
     version="6.0.0",
     lifespan=lifespan,
 )
@@ -215,8 +215,8 @@ def audit_ledger():
 @app.get("/api/eodb/national-registry")
 def get_national_registry():
     """
-    Returns multi-state national boiler safety and compliance registry across
-    Indian industrial clusters (DPIIT & Central Boilers Board oversight).
+    Returns a sample multi-boiler table:
+    sample data, except the first row, which is the simulator.
     """
     return inspector_ledger.get_national_registry(
         live_telemetry=latest_snapshot.get("telemetry"),
@@ -228,8 +228,7 @@ def get_national_registry():
 @app.get("/api/eodb/certificate")
 def get_eodb_certificate():
     """
-    Returns cryptographically signed IBR Form-VI Digital Compliance &
-    EODB Green-Channel Certificate for automated renewal.
+    Signed monitoring summary for the SIMULATED boiler. Not a certificate, not issued by any authority.
     """
     return inspector_ledger.generate_eodb_certificate(
         edge_node=edge_node,
@@ -245,7 +244,7 @@ def get_predictive_diagnostics():
 
 @app.post("/api/reset")
 def reset_system():
-    """Resets digital twin, SIL node, and inspector ledger to pristine state."""
+    """Resets digital twin, edge node, and inspector ledger to pristine state."""
     twin.reset_to_normal()
     edge_node.reset()
     inspector_ledger.clear()

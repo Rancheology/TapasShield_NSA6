@@ -1,5 +1,5 @@
 """
-TapasShield Industrial IIoT Boiler Digital Twin (NSA 6.0)
+TapasShield Boiler Simulator (NSA 6.0)
 Thermodynamic Digital Twin & 4-20mA Industrial Current Engine.
 
 Uses real IAPWS-IF97 steam tables to compute exact saturation thermodynamics,
@@ -32,7 +32,7 @@ class BoilerDigitalTwin:
         "FT_101": {"name": "FT-101 Feedwater/Steam Flow", "min": 0.0, "max": 5000.0, "unit": "kg/hr"},
         "LT_101": {"name": "LT-101 Drum Water Level", "min": 0.0, "max": 100.0, "unit": "%"},
         "AT_101": {"name": "AT-101 Blowdown TDS", "min": 0.0, "max": 5000.0, "unit": "ppm"},
-        "AT_102": {"name": "AT-102 Boiler Water pH", "min": 0.0, "max": 14.0, "unit": "pH"},
+        "AT_102": {"name": "AT-102 Flue Gas Oxygen", "min": 0.0, "max": 25.0, "unit": "%"},
     }
 
     SHUNT_RESISTOR_OHMS = 150.0
@@ -186,7 +186,7 @@ class BoilerDigitalTwin:
         ft101_ma = self.value_to_4_20ma(self.mass_flow_kgh, 0.0, 5000.0)
         lt101_ma = self.value_to_4_20ma(self.drum_water_level_pct, 0.0, 100.0)
         at101_ma = self.value_to_4_20ma(self.tds_ppm, 0.0, 5000.0)
-        at102_ma = self.value_to_4_20ma(self.ph_level, 0.0, 14.0)
+        at102_ma = self.value_to_4_20ma(self.o2_pct, 0.0, 25.0)
 
         # 5. Quantize to 16-bit ADS1115 ADC counts
         adc_counts = {

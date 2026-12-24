@@ -105,7 +105,7 @@ def test_frontend_static_serving(client):
 
 
 def test_api_eodb_endpoints(client):
-    """Verifies EODB National Cluster Grid and IBR Form-VI Digital Certificate generation and revocation."""
+    """Verifies EODB National Cluster Grid and monitoring summary generation and revocation."""
     # Reset system first to clean state
     client.post("/api/reset")
 
@@ -118,10 +118,10 @@ def test_api_eodb_endpoints(client):
     assert len(boilers) >= 5
     boiler_ids = [b["registration_id"] for b in boilers]
     assert "DEMO-BOILER-01" in boiler_ids
-    assert any("Tiruppur" in b["cluster_name"] for b in boilers)
-    assert any("Surat" in b["cluster_name"] for b in boilers)
-    assert any("Pune" in b["cluster_name"] for b in boilers)
-    assert any("Ludhiana" in b["cluster_name"] for b in boilers)
+    assert any("Sample cluster B" in b["cluster_name"] for b in boilers)
+    assert any("Sample cluster C" in b["cluster_name"] for b in boilers)
+    assert any("Sample cluster D" in b["cluster_name"] for b in boilers)
+    assert any("Sample cluster E" in b["cluster_name"] for b in boilers)
     assert all(b.get("is_sample_data") for b in boilers[1:])
 
     # 2. Test Certificate in clean state
