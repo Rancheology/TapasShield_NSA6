@@ -80,7 +80,7 @@ struct HTTPClient {
 
 inline void configTime(long, long, const char*, const char*, int = 0) {}
 inline int simDigitalRead(int pin) {
-    if (pin == 5) return sim.tamper ? LOW : HIGH;
+    if (pin == 5) return sim.tamper ? HIGH : LOW;  // shut lid holds the pin low; open or cut reads high
     return digitalRead(pin);
 }
 #define digitalRead simDigitalRead

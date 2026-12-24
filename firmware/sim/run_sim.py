@@ -73,6 +73,10 @@ def server():
 
 MA = lambda v, lo, hi: round(4 + (v - lo) / (hi - lo) * 16, 3)
 
+def tampered(after=0):
+    return sorted(r["seq"] for r in get("records")["records"]
+                  if r["seq"] > after and any(a["code"] == "ENCLOSURE_TAMPER" for a in r["alarms"]))
+
 def main():
     (ROOT / "simdata.db").unlink(missing_ok=True)
     (ROOT / "flash.bin").write_bytes((ROOT / "out/fw.ino.merged.bin").read_bytes())
@@ -89,6 +93,8 @@ def main():
         v = latest(); vals = {k: c["value"] for k, c in v["channels"].items()}
         check("queued records upload after registration, signatures accepted", ok and get("summary")["audit"]["intact"], f"latest seq {v['seq']}")
         check("healthy readings show the expected values with no alarms", not v["alarms"] and abs(vals["PT_101"] - 12) < .05 and abs(vals["LT_101"] - 65) < .1, f"{vals}")
+
+        check("normal start with the lid shut: no tamper record", not tampered(), f"tamper records {tampered()}")
 
         def fault(name, cmds, expect, undo):
             t = time.time()
@@ -108,7 +114,7 @@ def main():
         fault("overpressure (16.8 bar) raises the alarm", [f"@MA 0 {MA(16.8,0,25)}", f"@MA 1 {MA(207,0,350)}"], {("OVERPRESSURE", "PT_101")}, ["@MA 0 11.68", "@MA 1 12.777"])
         fault("low water (18%) raises the alarm", [f"@MA 5 {MA(18,0,100)}"], {("LOW_WATER", "LT_101")}, ["@MA 5 14.4"])
         fault("over-range current (22 mA) is flagged", ["@MA 3 22"], {("OVER_RANGE", "FT_101")}, ["@MA 3 15.2"])
-        fault("enclosure tamper is flagged", ["@TAMPER 1"], {("ENCLOSURE_TAMPER", None)}, ["@TAMPER 0"])
+        fault("open lid or cut tamper wire (pin high) is flagged", ["@TAMPER 1"], {("ENCLOSURE_TAMPER", None)}, ["@TAMPER 0"])
         summ = get("summary")
         check("past breaches stay in the summary after readings return to normal",
               summ["status"] == "NEEDS_INSPECTION" and {"OVERPRESSURE", "LOW_WATER", "OPEN_LOOP"} <= {e["code"] for e in summ["exceptions"]}, summ["status"])
@@ -145,6 +151,7 @@ def main():
         d.send("@MA 0 11.68"); d.send("@MA 1 12.777")
         d.power_off(); reflash("out"); d = Device(); d.pubkey(); d.send(f"@TIME {int(time.time())}")
         ok = wait(lambda: latest()["seq"] > before and not latest()["alarms"], 40)
+        check("two restarts for reflashing: no false tamper", ok and not tampered(before), f"{tampered(before)}")
         check("correct rating restored: live alarm clears", ok, f"{sorted(codes(), key=str)}")
         summ = get("summary")
         check("the mismatch stays in the summary", "RATING_MISMATCH" in {e["code"] for e in summ["exceptions"]} and summ["status"] == "NEEDS_INSPECTION")
@@ -197,6 +204,7 @@ def main():
         ok = wait(lambda: latest()["seq"] >= before + 2, 40)
         a = get("summary")["audit"]
         check("sequence number and hash chain continue after reboot", ok and a["intact"], f"{before} -> {latest()['seq']}; gaps {a['gaps']}")
+        check("restart after a power cut: no false tamper", not tampered(before), f"{tampered(before)}")
 
         before = latest()["seq"]
         d.send("@NET 0"); time.sleep(32); d.power_off()
@@ -208,6 +216,7 @@ def main():
         check("records queued during an outage survive a power cut", ok and a["intact"] and set(range(before, made + 1)) <= set(seqs), f"queued up to {made}, server now {latest()['seq']}; gaps {a['gaps']}")
         a = get("summary")["audit"]
         check("no altered records, gaps, removals or unexplained silences", a["intact"] and not a["silences"], f"silences {a['silences']}")
+        check("restart after a power cut while offline: no false tamper", not tampered(before), f"{tampered(before)}")
         refused = [l for l in (ROOT / "run.log").read_text().splitlines() if "upload failed" in l and "(403)" not in l and "(-" not in l]
         accepted = {r["seq"] for r in get("records")["records"]}
         made_all = {json.loads(l.split(" ", 1)[1])["seq"] for l in (ROOT / "run.log").read_text().splitlines() if l.split(" ", 1)[-1].startswith('{"boiler_id"') and l.endswith("}}")}
