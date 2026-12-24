@@ -92,8 +92,8 @@ def test_unit_switched_off_is_reported(setup):
 def test_altered_record_shows_no_values(setup):
     store, key = setup
     chain(store, key, (1000, "overpressure"))
-    assert store.latest("B1")["channels"]["PT_101"]["value"] > 16  # now cached
-    for junk in ("replace(raw, '14.752', '11.68')", "'not json'"):
+    assert store.latest("B1")["channels"]["PT_101"]["value"] > 15  # now cached
+    for junk in ("replace(raw, '13.984', '11.68')", "'not json'"):
         assert store.db.execute(f"UPDATE records SET raw={junk}").rowcount == 1
         view = store.latest("B1")
         assert view["altered"] and view["channels"] == {}
@@ -179,3 +179,11 @@ int main() {
     channels = store.latest("B1")["channels"]
     assert channels["PT_101"]["state"] == "open_loop" and channels["LT_101"]["state"] == "no_data"
     assert channels["TT_101"]["value"] == pytest.approx(188.1, abs=0.3)
+
+
+def test_sender_overpressure_is_15_6_bar_and_not_called_spoofing(setup):
+    store, key = setup
+    send(store, key, 1, GENESIS, "overpressure")
+    view = store.latest("B1")
+    assert view["channels"]["PT_101"]["value"] == pytest.approx(15.6, abs=0.01)
+    assert [a["code"] for a in view["alarms"]] == ["OVERPRESSURE"]

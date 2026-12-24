@@ -48,7 +48,7 @@ export const JuryControlBar: React.FC<JuryControlBarProps> = ({
     {
       id: 3,
       title: '3. MAWP Overpressure',
-      desc: '16.8 bar spike & 18% low water emergency alarm',
+      desc: '15.6 bar spike & 18% low water emergency alarm',
       icon: AlertTriangle,
       color: 'crimson',
       activeClass: 'bg-red-950/80 border-red-500 text-red-300 shadow-[0_0_15px_rgba(239,68,68,0.3)]',

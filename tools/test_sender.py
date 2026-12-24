@@ -33,7 +33,7 @@ def build(boiler_id, seq, prev_hash, key, fault=None):
     if fault == "open":
         ma["PT_101"] = 0.0
     if fault == "overpressure":
-        ma["PT_101"], ma["TT_101"] = 4.0 + 16.8 / 25.0 * 16.0, 4.0 + 207.0 / 350.0 * 16.0
+        ma["PT_101"], ma["TT_101"] = 4.0 + 15.6 / 25.0 * 16.0, 4.0 + 203.6 / 350.0 * 16.0
     if fault == "low-water":
         ma["LT_101"] = 4.0 + 0.18 * 16.0
     raw = json.dumps({"boiler_id": boiler_id, "seq": seq, "prev_hash": prev_hash, "ts": int(time.time()),

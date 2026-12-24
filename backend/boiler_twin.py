@@ -145,8 +145,8 @@ class BoilerDigitalTwin:
             self.scale_thickness_mm = min(2.5, self.scale_thickness_mm + self.scale_ramp_rate)
 
         if self.overpressure_active:
-            # Overpressure spike to 16.8 bar and water level drops to 18%
-            self.pressure_bar = round(16.80 + (random.random() - 0.5) * 0.06, 3)
+            # Overpressure spike to 15.6 bar and water level drops to 18%
+            self.pressure_bar = round(15.60 + (random.random() - 0.5) * 0.06, 3)
             self.drum_water_level_pct = 18.00
         elif not self.resistor_spoof_active:
             # Subtle natural industrial drift around 12.0 bar (+/- 0.08 bar)
@@ -257,7 +257,7 @@ class BoilerDigitalTwin:
         self.overpressure_active = False
 
     def trigger_overpressure_emergency(self):
-        """Spikes pressure to 16.8 bar and drops water level to 18%."""
+        """Spikes pressure to 15.6 bar and drops water level to 18%."""
         self.overpressure_active = True
         self.wire_cut_pt101 = False
         self.resistor_spoof_active = False
