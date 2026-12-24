@@ -107,16 +107,21 @@ def analyse(payload: dict, rated: float = DEFAULT_RATED_BAR) -> dict:
 
 
 def _canonical_checks(raw: str) -> dict:
+    """Every value must have its expected type and range; anything a page could echo is pinned down."""
+    def number(v, lo, hi, kinds=(int, float)):  # type() so that true/false are not numbers; rejects NaN too
+        return type(v) in kinds and lo <= v < hi
     try:
         p = json.loads(raw)
-        # Bound every number: a signed but absurd one (1 followed by 400 zeros) crashes float maths.
-        assert isinstance(p["boiler_id"], str) and isinstance(p["seq"], int) and 1 <= p["seq"] < 2**53
-        assert isinstance(p["prev_hash"], str) and len(p["prev_hash"]) == 64
-        assert isinstance(p["ts"], int) and 0 <= p["ts"] < 2**33 and isinstance(p["ma"], dict)
+        assert set(p) <= {"boiler_id", "seq", "prev_hash", "ts", "ma", "tamper_switch", "rated_bar", "source"}
+        assert type(p["boiler_id"]) is str and p["boiler_id"].encode()
+        assert type(p["prev_hash"]) is str and len(p["prev_hash"]) == 64
+        assert number(p["seq"], 1, 2**53, (int,)) and number(p["ts"], 0, 2**33, (int,))
+        assert type(p.get("tamper_switch", False)) is bool
+        assert p.get("source", "test_sender") == "test_sender"  # firmware sends none
         rated = p.get("rated_bar", 1.0)
-        assert isinstance(rated, (int, float)) and 0 < rated < CHANNELS["PT_101"][2]
-        for v in p["ma"].values():
-            assert v is None or (isinstance(v, (int, float)) and -1000 < v < 1000)  # also rejects NaN
+        assert number(rated, 0, CHANNELS["PT_101"][2]) and rated > 0
+        assert type(p["ma"]) is dict and set(p["ma"]) <= set(CHANNELS)
+        assert all(v is None or number(v, -1000, 1000) for v in p["ma"].values())
     except (ValueError, KeyError, TypeError, AssertionError, RecursionError):
         raise Rejected(422, "malformed record")
     return p
