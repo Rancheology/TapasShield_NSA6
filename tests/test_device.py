@@ -160,14 +160,16 @@ int main() {
     assert(fabsf(countsToMa(14016) - 11.68f) < 0.01f);
     float ma[CHANNELS] = {0, 12.6f, 11.1f, 15.2f, 10.7f, NAN, 6.7f};
     assert(!loopOk(ma[0]) && !loopOk(ma[5]) && loopOk(ma[1]));
-    assert(faultBits(ma, false) == ((1u << 0) | (1u << 5)));
+    assert(faultBits(ma, false, 15) == ((1u << 0) | (1u << 5)));
+    float hot[CHANNELS] = {12, 12, 12, 12, 12, 12, 12};  // 12.5 bar
+    assert((faultBits(hot, false, 10.5f) & 128) && !(faultBits(hot, false, 15) & 128));
     unsigned seen = 0;
     assert(shouldRecord(0, true, seen) && !shouldRecord(0, false, seen));
     assert(shouldRecord(128, false, seen));                                     // fault appears: at once
     assert(!shouldRecord(0, false, seen) && !shouldRecord(128, false, seen));  // chatter: not again
     assert(shouldRecord(128, true, seen) && !shouldRecord(128, false, seen));
     assert(canAppend("a\\nb\\n", 50) && !canAppend("a\\nb\\n", 2) && !canAppend("a\\nhalf", 50) && !canAppend("", 50));
-    fputs(buildRecord("B1", 1, std::string(64, '0'), 0, false, ma).c_str(), stdout);
+    fputs(buildRecord("B1", 1, std::string(64, '0'), 0, false, ma, 15).c_str(), stdout);
 }
 """)
     exe = tmp_path / "t.exe"
@@ -187,3 +189,18 @@ def test_sender_overpressure_is_15_6_bar_and_not_called_spoofing(setup):
     view = store.latest("B1")
     assert view["channels"]["PT_101"]["value"] == pytest.approx(15.6, abs=0.01)
     assert [a["code"] for a in view["alarms"]] == ["OVERPRESSURE"]
+
+
+def test_rated_pressure_is_per_boiler(setup):
+    store, _ = setup
+    key = ec.generate_private_key(ec.SECP256R1())
+    pem = key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+    store.register("SMALL", pem, 10.5)
+    with pytest.raises(ValueError):
+        store.register("SMALL", pem, 15.0)  # raising it would hide past violations
+    a = store.ingest(*build("SMALL", 1, GENESIS, key, rated=10.5))  # normal sender runs at 12 bar
+    codes = {x["code"] for x in store.latest("SMALL")["alarms"]}
+    assert "OVERPRESSURE" in codes and "RATING_MISMATCH" not in codes
+    store.ingest(*build("SMALL", 2, a["hash"], key, rated=15.0))
+    assert "RATING_MISMATCH" in {x["code"] for x in store.latest("SMALL")["alarms"]}

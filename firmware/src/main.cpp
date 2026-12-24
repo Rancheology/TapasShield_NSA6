@@ -28,6 +28,9 @@
 #else
 #include "secrets.example.h"
 #endif
+#ifndef RATED_BAR
+#error "add RATED_BAR (the boiler's rated pressure) to secrets.h"
+#endif
 
 constexpr int PIN_SDA = 8, PIN_SCL = 9, PIN_TAMPER = 5, PIN_LED_OK = 6, PIN_LED_ALARM = 7;
 constexpr uint8_t ADC_ADDR[2] = {0x48, 0x49};
@@ -150,7 +153,7 @@ static void store(const std::string& line) {
 static void record(const float ma[CHANNELS], bool tamper) {
     time_t now = time(nullptr);
     seqNo++;
-    std::string body = buildRecord(BOILER_ID, seqNo, prevHash, now > 1700000000 ? now : 0, tamper, ma);
+    std::string body = buildRecord(BOILER_ID, seqNo, prevHash, now > 1700000000 ? now : 0, tamper, ma, RATED_BAR);
     uint8_t hash[32], sig[MBEDTLS_PK_SIGNATURE_MAX_SIZE];
     size_t sigLen = 0;
     mbedtls_sha256((const uint8_t*)body.data(), body.size(), hash, 0);
@@ -238,7 +241,7 @@ void loop() {
     for (int i = 0; i < CHANNELS; i++) ma[i] = readMa(ADC_ADDR[i / 4], i % 4);
     bool tamper = digitalRead(PIN_TAMPER) == LOW;
 
-    unsigned faults = faultBits(ma, tamper);
+    unsigned faults = faultBits(ma, tamper, RATED_BAR);
     digitalWrite(PIN_LED_OK, faults ? LOW : HIGH);
     digitalWrite(PIN_LED_ALARM, faults ? HIGH : LOW);
     bool due = !lastRecord || start - lastRecord >= RECORD_MS;

@@ -138,7 +138,7 @@ export default function LiveDeviceView() {
           ))}
           <div className="text-xs font-mono text-gray-400">
             Note these down to check later: record #{summary.audit.tip.seq}, hash {summary.audit.tip.hash.slice(0, 16)},
-            device key {summary.audit.key_fingerprint}
+            device key {summary.audit.key_fingerprint}, rated {summary.audit.rated_bar} bar
           </div>
           {summary.exceptions.map((e: any) => (
             <div key={e.code}>

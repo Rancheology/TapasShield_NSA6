@@ -48,7 +48,7 @@ These records are marked `test_sender` so they cannot pass as a real device.
 
 1. Copy `firmware/include/secrets.example.h` to `firmware/include/secrets.h` and fill in Wi-Fi, boiler id and server URL.
 2. `cd firmware`, then `pio run -t upload` and `pio device monitor`. On first boot the unit makes its key and prints the public key.
-3. Save the public key to a file and register it on the server's computer: `python -m backend.device register BOILER-ID key.pem`
+3. Save the public key to a file and register it on the server's computer: `python -m backend.device register BOILER-ID key.pem RATED_BAR`, where `RATED_BAR` is the boiler's rated pressure in bar gauge, the same number as in `secrets.h`. A device whose number differs raises `RATING_MISMATCH`.
 4. Start the server so the device can reach it: `uvicorn backend.main:app --host 0.0.0.0 --port 8000`
 
 `--host 0.0.0.0` exposes the portal to your whole network, and reading data needs no login. Use it on a network you trust. Plain `http://` is for bench tests; use `https://` with the server's CA certificate otherwise.
@@ -70,7 +70,7 @@ Shown in the Live Device tab: an edited record, a missing sequence number, newes
 
 **Not protected against:**
 
-- **Whoever runs the server** can rewrite the database, including the device's public key and the saved chain position. To detect this, the inspector must write down the record number, hash and device key fingerprint shown in the tab, and compare them later. Nothing publishes them automatically.
+- **Whoever runs the server** can rewrite the database, including the device's public key and the saved chain position. To detect this, the inspector must write down the record number, hash and device key fingerprint shown in the tab, and compare them later (and the rated pressure shown beside them, which decides what counts as overpressure). Nothing publishes them automatically.
 - **Whoever holds the board** can read the signing key from flash, or feed it false signals. The steam-temperature cross-check catches some faked pressure readings, not all.
 - **Outages** longer than the queue (about 7 hours, less with frequent alarms) drop the oldest records. This shows as a gap; what was in it is lost.
 - **Readings before the unit first gets network time** are marked "time unknown".

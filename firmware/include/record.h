@@ -19,11 +19,11 @@ inline bool loopOk(float ma) { return !isnan(ma) && ma >= 3.6f && ma <= 21.0f; }
 inline float maToValue(float ma, float lo, float hi) { return lo + (ma - 4.0f) / 16.0f * (hi - lo); }
 
 // Bit per problem. Drives the red LED and forces an immediate record when it changes.
-inline unsigned faultBits(const float ma[CHANNELS], bool tamper) {
+inline unsigned faultBits(const float ma[CHANNELS], bool tamper, float ratedBar) {
     unsigned bits = 0;
     for (int i = 0; i < CHANNELS; i++)
         if (!loopOk(ma[i])) bits |= 1u << i;
-    if (loopOk(ma[0]) && maToValue(ma[0], 0, 25) > 15.0f) bits |= 1u << 7;    // over MAWP
+    if (loopOk(ma[0]) && maToValue(ma[0], 0, 25) > ratedBar) bits |= 1u << 7;  // over rated pressure
     if (loopOk(ma[5]) && maToValue(ma[5], 0, 100) < 25.0f) bits |= 1u << 8;   // low water
     if (tamper) bits |= 1u << 9;
     return bits;
@@ -47,14 +47,15 @@ inline bool canAppend(const std::string& content, int perSegment) {
 
 // The exact text that gets hashed, signed and sent. NAN (no ADC reply) becomes null.
 inline std::string buildRecord(const char* boilerId, unsigned long seq, const std::string& prevHash,
-                               unsigned long ts, bool tamper, const float ma[CHANNELS]) {
+                               unsigned long ts, bool tamper, const float ma[CHANNELS], float ratedBar) {
     char buf[96];
     std::string out = "{\"boiler_id\":\"";
     out += boilerId;
     snprintf(buf, sizeof buf, "\",\"seq\":%lu,\"prev_hash\":\"", seq);
     out += buf;
     out += prevHash;
-    snprintf(buf, sizeof buf, "\",\"ts\":%lu,\"tamper_switch\":%s,\"ma\":{", ts, tamper ? "true" : "false");
+    snprintf(buf, sizeof buf, "\",\"ts\":%lu,\"rated_bar\":%.2f,\"tamper_switch\":%s,\"ma\":{", ts, ratedBar,
+             tamper ? "true" : "false");
     out += buf;
     for (int i = 0; i < CHANNELS; i++) {
         if (isnan(ma[i])) snprintf(buf, sizeof buf, "%s\"%s\":null", i ? "," : "", NAMES[i]);
