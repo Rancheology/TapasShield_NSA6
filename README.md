@@ -74,6 +74,12 @@ Planned work looks like tampering: the lid opens, a transmitter is unplugged, th
 
 "Proven cold" means the steam temperature reads below 90 °C, the flue temperature too (where that sensor is fitted), and the pressure (if it reads) is 1 bar or less, except in a hydraulic test. These limits are our own judgment, not legal ones. More than 24 hours of visits in any 7 days shows as needing inspection. Everything else counts as usual, including missing or edited records. A visit logged late covers nothing before it was logged. The Inspector View lists every visit and what happened in it, and the best result it can then show is "Service events to review". A service visit is not for a structural alteration or an accident: those go to the boiler authority.
 
+## Inspector reviews
+
+In the Inspector View the inspector can press **Review** on anything still open and record **False alarm**, **Accepted service work** or **Needs follow-up**, with a reason and their name. A review is added beside the record: the alarm, the signed records and the hashes stay as they were. It covers only what had happened up to the last record shown, so the next occurrence is open again. "Needs follow-up" keeps it open. When nothing is open the result reads "Reviewed, nothing open", not "No exceptions recorded". Edited or missing records and changed logs cannot be reviewed away.
+
+The simulator needs no code. For a real boiler, start the server with `TAPASSHIELD_INSPECTOR_CODE` set to a phrase of 8 characters or more that only the inspector knows; without it, reviews are off.
+
 ## What the record can and cannot show
 
 Shown in the Owner and Inspector views: an edited record, a missing sequence number, newest records deleted from the database, and a stretch of device time with no readings (unit off, or its queue overflowed).
@@ -84,6 +90,7 @@ Shown in the Owner and Inspector views: an edited record, a missing sequence num
 - **Whoever holds the board** can read the signing key from flash, or feed it false signals. The steam-temperature cross-check catches some faked pressure readings, not all.
 - **Anyone who can reach the server** can log a service visit under any name: there are no logins. A false visit can only reclassify the alarms listed above, and it stays listed.
 - **Whoever runs the server can add a past service visit.** Entries are hashed, not signed, so a back-dated one with recomputed hashes passes the log check and excuses real past alarms of the kinds above. Writing down the visit count and hash hardly helps, because an entry added at the end changes none of the earlier ones. Confirm each visit with the person named.
+- **The inspector code is not a user account.** It keeps other people on the network from reviewing. It does not stop whoever runs the server, who can read or change the code or write review entries straight into the database, and over plain `http://` it can be read in transit. Write down the review count and hash, and check them against your own decisions.
 - **A faked temperature reading** can make a hot boiler look cold to the service visit rules.
 - **Outages** longer than the queue (about 7 hours, less with frequent alarms) drop the oldest records. This shows as a gap; what was in it is lost.
 - **Readings before the unit first gets network time** are marked "time unknown".

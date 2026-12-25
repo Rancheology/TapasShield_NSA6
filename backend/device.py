@@ -16,6 +16,7 @@ Planned work is logged as a service visit before it starts (see backend/visits.p
 """
 
 import hashlib
+import hmac
 import json
 import os
 import sqlite3
@@ -30,6 +31,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, HTTPException, Request
 from iapws import IAPWS97
 
+from backend import reviews as review
 from backend import visits as service
 
 DB_PATH = os.environ.get(
@@ -164,6 +166,9 @@ class DeviceStore:
             CREATE TABLE IF NOT EXISTS visits (
                 boiler_id TEXT, n INTEGER, body TEXT, hash TEXT, PRIMARY KEY (boiler_id, n));
             CREATE TABLE IF NOT EXISTS visit_tips (boiler_id TEXT PRIMARY KEY, n INTEGER, hash TEXT);
+            CREATE TABLE IF NOT EXISTS reviews (
+                boiler_id TEXT, n INTEGER, body TEXT, hash TEXT, PRIMARY KEY (boiler_id, n));
+            CREATE TABLE IF NOT EXISTS review_tips (boiler_id TEXT PRIMARY KEY, n INTEGER, hash TEXT);
             """
         )
         if "rated_bar" not in [c["name"] for c in self.db.execute("PRAGMA table_info(devices)")]:
@@ -251,21 +256,43 @@ class DeviceStore:
             old = self.visits(boiler_id)[0]
             if any(v for v in old if not v["altered"] and visit["start"] < v["end"] and visit["end"] > v["start"]):
                 raise ValueError("this overlaps a visit that is already logged")
-            tip = self.db.execute("SELECT n, hash FROM visit_tips WHERE boiler_id=?", (boiler_id,)).fetchone()
-            last = self.db.execute("SELECT seq FROM tips WHERE boiler_id=?", (boiler_id,)).fetchone()
-            visit.update(n=(tip["n"] if tip else 0) + 1, boiler_id=boiler_id, after_seq=last["seq"] if last else 0,
-                         prev_hash=tip["hash"] if tip else GENESIS)
-            body = json.dumps(visit, separators=(",", ":"))
-            digest = hashlib.sha256(body.encode()).hexdigest()
-            self.db.execute("INSERT INTO visits VALUES (?,?,?,?)", (boiler_id, visit["n"], body, digest))
-            self.db.execute("INSERT OR REPLACE INTO visit_tips VALUES (?,?,?)", (boiler_id, visit["n"], digest))
-        return visit
+            visit["after_seq"] = self._newest_seq(boiler_id)
+            return self._append("visits", "visit_tips", boiler_id, visit)
+
+    def add_review(self, boiler_id: str, req: review.ReviewRequest) -> dict:
+        """Append-only, like visits. It changes no record; summary() reads it beside them."""
+        with self.lock, self.db:
+            if self._pem(boiler_id) is None:
+                raise ValueError("unknown boiler id")
+            newest = len(self.visits(boiler_id)[0]) if req.target == "HEAVY_VISIT_USE" else self._newest_seq(boiler_id)
+            return self._append("reviews", "review_tips", boiler_id, review.new_review(req, newest, int(time.time())))
 
     def visits(self, boiler_id: str):
         """(entries, log check). An entry that no longer matches its hash excuses nothing."""
+        return self._log("visits", "visit_tips", boiler_id)
+
+    def reviews(self, boiler_id: str):
+        """(entries, log check). An entry that no longer matches its hash closes nothing."""
+        return self._log("reviews", "review_tips", boiler_id)
+
+    def _newest_seq(self, boiler_id: str) -> int:
+        last = self.db.execute("SELECT seq FROM tips WHERE boiler_id=?", (boiler_id,)).fetchone()
+        return last["seq"] if last else 0
+
+    def _append(self, table: str, tips: str, boiler_id: str, entry: dict) -> dict:
+        """Call with the lock and a transaction held. Table names are our own constants."""
+        tip = self.db.execute(f"SELECT n, hash FROM {tips} WHERE boiler_id=?", (boiler_id,)).fetchone()
+        entry.update(n=(tip["n"] if tip else 0) + 1, boiler_id=boiler_id, prev_hash=tip["hash"] if tip else GENESIS)
+        body = json.dumps(entry, separators=(",", ":"))
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        self.db.execute(f"INSERT INTO {table} VALUES (?,?,?,?)", (boiler_id, entry["n"], body, digest))
+        self.db.execute(f"INSERT OR REPLACE INTO {tips} VALUES (?,?,?)", (boiler_id, entry["n"], digest))
+        return entry
+
+    def _log(self, table: str, tips: str, boiler_id: str):
         with self.lock:
-            rows = self.db.execute("SELECT * FROM visits WHERE boiler_id=? ORDER BY n", (boiler_id,)).fetchall()
-            tip = self.db.execute("SELECT n, hash FROM visit_tips WHERE boiler_id=?", (boiler_id,)).fetchone()
+            rows = self.db.execute(f"SELECT * FROM {table} WHERE boiler_id=? ORDER BY n", (boiler_id,)).fetchall()
+            tip = self.db.execute(f"SELECT n, hash FROM {tips} WHERE boiler_id=?", (boiler_id,)).fetchone()
         entries, altered, missing, prev = [], [], [], (0, GENESIS)
         for row in rows:
             try:
@@ -356,7 +383,7 @@ class DeviceStore:
                 "SELECT * FROM records WHERE boiler_id=? ORDER BY seq DESC LIMIT ?", (boiler_id, limit)
             ).fetchall()
 
-    def _view(self, pem, rated, row, fitted, visits) -> dict:
+    def _view(self, pem, rated, row, fitted, visits, reviews) -> dict:
         view = {"seq": row["seq"], "received_at": row["received_at"], "hash": row["hash"],
                 "chain_ok": bool(row["chain_ok"]), "signature": row["signature"],
                 # what the stored bytes hash to now; differs from "hash" once someone edits them
@@ -369,21 +396,26 @@ class DeviceStore:
         visit = next((v for v in visits if not v["altered"] and service.covers(v, row["seq"], p["ts"])), None)
         alarms = [{**a, "service": visit["n"]} if visit and service.excused(a["code"], a["channel"], analysis["channels"], visit)
                   else a for a in analysis["alarms"]]
+        for i, a in enumerate(alarms):
+            found = review.decision(reviews, a["code"], row["seq"], a["channel"], "service" in a)
+            if found:
+                alarms[i] = {**a, "review": found["outcome"]}
         return {**view, "altered": False, "prev_hash": p["prev_hash"], "ts": p["ts"], "source": p.get("source", "device"),
                 "channels": analysis["channels"], "alarms": alarms,
                 "visit": visit["n"] if visit else None}
 
     def records(self, boiler_id: str, limit: int = 50) -> list:
         pem, rated = self._pem(boiler_id), self._rating_by_seq(boiler_id)
-        fitted, visits = self.fitted(boiler_id), self.visits(boiler_id)[0]
-        return [self._view(pem, rated(r["seq"]), r, fitted, visits) for r in self._rows(boiler_id, max(1, min(limit, 500)))]
+        fitted, visits, reviews = self.fitted(boiler_id), self.visits(boiler_id)[0], self.reviews(boiler_id)[0]
+        return [self._view(pem, rated(r["seq"]), r, fitted, visits, reviews) for r in self._rows(boiler_id, max(1, min(limit, 500)))]
 
     def latest(self, boiler_id: str):
         rows = self._rows(boiler_id, 1)
         if not rows:
             return None
         view = self._view(self._pem(boiler_id), self._rating_by_seq(boiler_id)(rows[0]["seq"]), rows[0],
-                          self.fitted(boiler_id), self.visits(boiler_id)[0])
+                          self.fitted(boiler_id), self.visits(boiler_id)[0],
+                          self.reviews(boiler_id)[0])
         view["online"] = time.time() - view["received_at"] < OFFLINE_AFTER_S
         return view
 
@@ -394,6 +426,7 @@ class DeviceStore:
             tip = self.db.execute("SELECT seq, hash FROM tips WHERE boiler_id=?", (boiler_id,)).fetchone()
             pem, rated = self._pem(boiler_id), self._rating_by_seq(boiler_id)
         visits, visit_log = self.visits(boiler_id)
+        review_log = self.reviews(boiler_id)[1]
         problems, gaps, silences, prev = [], [], [], (0, GENESIS)
         timed = None  # (seq, ts, readings) of the last record that knew the time
         for r in rows:
@@ -419,6 +452,7 @@ class DeviceStore:
         removed = tip["seq"] - prev[0] if tip and tip["seq"] > prev[0] else 0
         return {"records": len(rows), "intact": not (problems or gaps or removed), "altered": problems,
                 "gaps": gaps, "silences": silences, "newest_removed": removed, "visit_log": visit_log,
+                "review_log": review_log,
                 "rated_bar": self.rated(boiler_id), "not_fitted": [k for i, k in enumerate(CHANNELS) if not self.fitted(boiler_id) >> i & 1], "rating_changes": self.rating_changes(boiler_id), "tip": {"seq": prev[0], "hash": prev[1]},
                 "public_key_pem": pem,
                 "key_fingerprint": hashlib.sha256("".join(pem.split()).encode()).hexdigest()[:16] if pem else None}
@@ -427,49 +461,80 @@ class DeviceStore:
         """Covers the whole record, so a past breach stays visible after readings return to normal."""
         audit = self.audit(boiler_id)
         altered = {a["seq"] for a in audit["altered"]}
-        counts, excused = {}, {}  # alarms that count, and alarms accounted for by a visit
+        counts, excused, done = {}, {}, {}  # open and counting; open but in a visit; closed by a review
+        reviews = self.reviews(boiler_id)[0]
         visits = self.visits(boiler_id)[0]
         in_visit = {v["n"]: {} for v in visits}
         pem, rated, fitted = self._pem(boiler_id), self._rating_by_seq(boiler_id), self.fitted(boiler_id)
 
         def add(into, key, a, seq, ts):
-            c = into.setdefault(key, {"code": a["code"], "safety": a["safety"], "records": 0,
+            c = into.setdefault(key, {"code": a["code"], "channel": a["channel"], "service": "service" in a,
+                                      "safety": a["safety"], "records": 0,
                                       "first_seq": seq, "first_ts": ts})
             c["records"] += 1
             c["last_seq"], c["last_ts"] = seq, ts
+            return c
 
         for r in reversed(self._rows(boiler_id)):
             if r["seq"] in altered:
                 continue
-            view = self._view(pem, rated(r["seq"]), r, fitted, visits)
+            view = self._view(pem, rated(r["seq"]), r, fitted, visits, reviews)
             for a in view["alarms"]:
                 counted = "service" not in a
-                add(counts if counted else excused, a["code"], a, r["seq"], view["ts"])
+                item = (a["code"], a["channel"], not counted)  # what one review can close
+                found = review.decision(reviews, a["code"], r["seq"], a["channel"], not counted)
+                closed = review.closes(found)
+                if closed:
+                    add(done, (*item, found["n"]), a, r["seq"], view["ts"])["review"] = found["n"]
+                elif found:  # follow-up asked for: it counts, visit or not
+                    add(counts, item, a, r["seq"], view["ts"])["follow_up"] = True
+                else:
+                    add(counts if counted else excused, item, a, r["seq"], view["ts"])
                 if view["visit"]:
-                    add(in_visit[view["visit"]], (a["code"], counted), a, r["seq"], view["ts"])
+                    e = add(in_visit[view["visit"]], (a["code"], counted, closed), a, r["seq"], view["ts"])
+                    e["counted"], e["closed"] = counted, closed
         listed = [v if v["altered"] else {
             **v, "state": service.state(v), "late": v["start"] < v["logged_at"] - service.LATE_AFTER_S,
-            "events": [{**e, "counted": counted} for (_, counted), e in in_visit[v["n"]].items()],
+            "events": list(in_visit[v["n"]].values()),
             "silences": sum(s["visit"] == v["n"] for s in audit["silences"])} for v in visits]
         week_hours = service.busiest_week_hours(visits, time.time())
         heavy = week_hours > service.HEAVY_HOURS
+        # A decision on heavy use stands only for visit time that had passed when it was made.
+        heavy_review = review.latest(reviews, "HEAVY_VISIT_USE") if heavy else None
+        if review.closes(heavy_review) and (service.busiest_week_hours(visits, time.time(), heavy_review["at"])
+                                            > service.HEAVY_HOURS):
+            heavy_review = None
+        open_bad, open_service, closed_silences = heavy and not review.closes(heavy_review), False, False
+        for s in audit["silences"]:
+            found = review.decision(reviews, "SILENCE", s["seq"])
+            s["review"] = found["outcome"] if found else None
+            if review.closes(found):
+                closed_silences = True
+            elif found or not s["visit"]:
+                open_bad = True
+            else:
+                open_service = True
         newest = self._rows(boiler_id, 1)
         # A box that has gone quiet must not keep reading as fine.
         silent_since = newest[0]["received_at"] if newest and time.time() - newest[0]["received_at"] >= OFFLINE_AFTER_S else None
-        log_ok = audit["visit_log"]["ok"]
+        log_ok = audit["visit_log"]["ok"] and audit["review_log"]["ok"]
         if not audit["records"] and not audit["newest_removed"] and log_ok:
             status = "NO_DATA"
-        elif counts or heavy or not audit["intact"] or not log_ok or any(not s["visit"] for s in audit["silences"]):
+        elif counts or open_bad or not audit["intact"] or not log_ok:
             status = "NEEDS_INSPECTION"
         elif silent_since:
             status = "NO_DATA_ARRIVING"
-        elif excused or audit["silences"]:
+        elif excused or open_service:
             status = "SERVICE_EVENTS_TO_REVIEW"
+        elif done or closed_silences or heavy:
+            status = "REVIEWED_NOTHING_OPEN"
         else:
             status = "NO_EXCEPTIONS_RECORDED"
         return {"boiler_id": boiler_id, "status": status, "silent_since": silent_since, "exceptions": list(counts.values()),
                 "service_events": list(excused.values()), "visits": listed[::-1], "audit": audit,
+                "reviewed": list(done.values()), "reviews": reviews[::-1],
                 "busiest_week_hours": round(week_hours, 1), "heavy_visit_use": heavy,
+                "heavy_visit_review": heavy_review["outcome"] if heavy_review else None,
                 "note": "Monitoring record to support an inspection. Not a statutory certificate."}
 
 
@@ -505,6 +570,30 @@ def log_visit(target: DeviceStore, boiler_id: str, req: service.VisitRequest) ->
                             if isinstance(e, UnicodeError) else str(e))
 
 
+def log_review(target: DeviceStore, boiler_id: str, req: review.ReviewRequest) -> dict:
+    try:
+        return target.add_review(boiler_id, req)
+    except ValueError as e:
+        raise HTTPException(422, "the text has characters that cannot be stored"
+                            if isinstance(e, UnicodeError) else str(e))
+
+
+_wrong_code_at = float("-inf")
+
+
+def check_inspector_code(given: str) -> None:
+    """There are no user accounts. A code set on the server keeps others on the network from reviewing."""
+    global _wrong_code_at
+    expected = os.environ.get("TAPASSHIELD_INSPECTOR_CODE", "")
+    if len(expected) < 8:
+        raise HTTPException(403, "reviews are off: set TAPASSHIELD_INSPECTOR_CODE (8 characters or more) on the server")
+    if time.monotonic() - _wrong_code_at < 2:  # slows guessing
+        raise HTTPException(429, "wait a few seconds and try again")
+    if not hmac.compare_digest(given.encode("utf-8", "replace"), expected.encode("utf-8", "replace")):
+        _wrong_code_at = time.monotonic()
+        raise HTTPException(403, "wrong inspector code")
+
+
 @router.get("")
 def list_devices():
     return {"devices": store().devices()}
@@ -534,6 +623,12 @@ def summary(boiler_id: str):
 def add_visit(boiler_id: str, req: service.VisitRequest):
     # No login exists, so anyone who can reach the server can log one. See README.
     return log_visit(store(), _known(boiler_id), req)
+
+
+@router.post("/{boiler_id}/reviews")
+def add_review(boiler_id: str, req: review.ReviewRequest):
+    check_inspector_code(req.code)
+    return log_review(store(), _known(boiler_id), req)
 
 
 if __name__ == "__main__":

@@ -170,6 +170,10 @@ main.wrap { padding-block: 18px; }
 .visit-form small { font-weight: 400; color: var(--muted); }
 .visit-form .btn { align-self: end; justify-self: start; margin: 0; }
 
+.events li .btn { margin: 6px 0 0; color: var(--ink); }
+.visit-form .whole { grid-column: 1 / -1; }
+.card p + h3, .card ul + h3 { margin-top: 16px; }
+
 .banner { background: var(--bad); color: var(--card); border-radius: 6px; padding: 16px 20px; }
 .banner strong { display: block; font-size: 1.5rem; }
 .verdict { border-top: 8px solid var(--c); }

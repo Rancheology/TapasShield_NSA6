@@ -67,14 +67,14 @@ export function VisitLog({ visits }: { visits: Visit[] }) {
         {visits.map((v) => v.altered ? (
           <li key={v.n} className="bad"><b>Visit {v.n}: entry changed after it was saved. It excuses nothing.</b></li>
         ) : (
-          <li key={v.n} className={v.late || v.events!.some((e) => e.counted) ? 'bad' : 'warn'}>
+          <li key={v.n} className={v.late || v.events!.some((e) => e.counted && !e.closed) ? 'bad' : 'warn'}>
             <b>Visit {v.n}: {REASONS[v.reason!]} · {v.name} (name as typed)</b>
             {v.details && <small>{v.details}</small>}
             <small>{span(v)} ({hours(v)}) · {STATE[v.state!]}</small>
             <small>Logged {when(v.logged_at!)}{v.late && <b className="bad"> · LOGGED LATE: covers nothing before this time</b>}</small>
             {v.events!.map((e) => (
-              <small key={`${e.code}-${e.counted}`} className={e.counted ? 'bad' : ''}>
-                {alarmTitle(e)}: {e.records} record(s), {e.counted ? 'still counts against the boiler' : 'during service'}
+              <small key={`${e.code}-${e.counted}-${e.closed}`} className={e.counted && !e.closed ? 'bad' : ''}>
+                {alarmTitle(e)}: {e.records} record(s), {e.closed ? 'closed by an inspector review' : e.counted ? 'still counts against the boiler' : 'during service'}
               </small>
             ))}
             {v.silences! > 0 && <small>Box sent nothing for {v.silences} period(s) during service</small>}

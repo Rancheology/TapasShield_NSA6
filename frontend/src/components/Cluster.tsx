@@ -14,7 +14,7 @@ export default function Cluster({ boiler }: { boiler: Boiler }) {
     owner_msme: 'Sample plant A', current_pressure_bar: latest?.channels.PT_101?.value ?? null,
     mawp_bar: summary.audit.rated_bar, stack_temp_c: flue ?? null,
     crypto: summary.audit.altered.length ? 'TAMPER BREACH' : 'VERIFIED',
-    status: summary.status === 'NO_EXCEPTIONS_RECORDED' ? 'NO EXCEPTIONS' : summary.status === 'SERVICE_EVENTS_TO_REVIEW' ? 'SERVICE REVIEW' : 'INSPECTOR HOLD',
+    status: summary.status === 'NO_EXCEPTIONS_RECORDED' ? 'NO EXCEPTIONS' : summary.status === 'SERVICE_EVENTS_TO_REVIEW' ? 'SERVICE REVIEW' : summary.status === 'REVIEWED_NOTHING_OPEN' ? 'REVIEWED' : 'INSPECTOR HOLD',
   };
   const rows = [mine, ...samples.map((s) => ({ ...s, crypto: s.crypto_chain_status, status: s.eodb_inspection_status.replace('_', ' ') }))];
   return (
@@ -35,7 +35,7 @@ export default function Cluster({ boiler }: { boiler: Boiler }) {
                 <td className={r.current_pressure_bar > r.mawp_bar ? 'bad' : ''}>{r.current_pressure_bar?.toFixed(2) ?? '—'} / {r.mawp_bar.toFixed(1)} bar</td>
                 <td>{r.stack_temp_c == null ? '—' : `${r.stack_temp_c.toFixed(1)} °C`}</td>
                 <td className={r.crypto === 'VERIFIED' ? 'good' : 'bad'}>{r.crypto}</td>
-                <td className={r.status === 'NO EXCEPTIONS' ? 'good' : 'bad'}>{r.status}</td>
+                <td className={r.status === 'NO EXCEPTIONS' || r.status === 'REVIEWED' ? 'good' : 'bad'}>{r.status}</td>
               </tr>
             ))}
           </tbody>
