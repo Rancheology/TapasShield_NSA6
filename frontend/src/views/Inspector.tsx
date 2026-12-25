@@ -16,6 +16,8 @@ const VERDICT: Record<string, [string, string]> = {
   NO_DATA: ['off', 'No records'],
 };
 
+const openSilence = (s: { visit: number | null; review: string | null }) => s.review === 'follow_up' || (!s.visit && !s.review);
+
 export default function Inspector({ boiler, source, onTamper }:
   { boiler: Boiler; source: Source; onTamper: () => void }) {
   const simulated = source === 'sim';
@@ -34,8 +36,8 @@ export default function Inspector({ boiler, source, onTamper }:
     [!audit.gaps.length, 'Record numbers run without a gap',
       `${audit.gaps.length} gap(s), after ${audit.gaps.map((g) => `#${g.after_seq}`).join(', ')}`],
     [!audit.newest_removed, 'No newest records deleted', `${audit.newest_removed} newest record(s) removed`],
-    [!audit.silences.some((s) => !s.visit && !s.review), 'No unexplained silent periods',
-      audit.silences.filter((s) => !s.visit && !s.review).map((s) => `${when(s.from_ts)} to ${when(s.to_ts)}`).join('; ')],
+    [!audit.silences.some(openSilence), 'No unexplained silent periods',
+      audit.silences.filter(openSilence).map((s) => `${when(s.from_ts)} to ${when(s.to_ts)}`).join('; ')],
     [audit.visit_log.ok, 'Service visit entries unchanged',
       `Service visit entries changed or removed: ${[...audit.visit_log.altered, ...audit.visit_log.missing].join(', ')}`],
     [audit.review_log.ok, 'Review entries unchanged',
@@ -47,7 +49,6 @@ export default function Inspector({ boiler, source, onTamper }:
   ];
 
   const bad = audit.altered.length > 0 || !audit.intact;
-  const counted = summary.exceptions.length + audit.altered.length;
   // The summary is rebuilt from every stored byte on each request, so this is a full re-check.
   const runAudit = () => {
     setAuditing(true);
@@ -150,7 +151,7 @@ export default function Inspector({ boiler, source, onTamper }:
               <thead><tr><th>What</th><th>Records</th><th>From</th><th>To</th></tr></thead>
               <tbody>
                 {summary.exceptions.map((e) => (
-                  <tr key={e.code}>
+                  <tr key={`${e.code}-${e.channel}-${e.service}`}>
                     <td className={e.safety ? 'bad' : 'warn'}>{alarmTitle(e)}</td>
                     <td>{e.records} (#{e.first_seq}–#{e.last_seq})</td>
                     <td>{when(e.first_ts)}</td>
@@ -244,19 +245,19 @@ export default function Inspector({ boiler, source, onTamper }:
           <h3>What was found</h3>
           <ul>
             {audit.altered.map((a) => <li key={a.seq} className="bad">Stored record #{a.seq} was altered after signing</li>)}
-            {summary.exceptions.map((e) => <li key={e.code} className="bad">{alarmTitle(e)} ({e.records} records)</li>)}
-            {summary.service_events.map((e) => <li key={`s-${e.code}`} className="warn">{alarmTitle(e)} during a service visit ({e.records} records)</li>)}
-            {summary.reviewed.map((e) => <li key={`r-${e.code}-${e.review}`}>{alarmTitle(e)} ({e.records} records), closed by review {e.review}</li>)}
+            {summary.exceptions.map((e) => <li key={`${e.code}-${e.channel}-${e.service}`} className="bad">{alarmTitle(e)} ({e.records} records)</li>)}
+            {summary.service_events.map((e) => <li key={`s-${e.code}-${e.channel}`} className="warn">{alarmTitle(e)} during a service visit ({e.records} records)</li>)}
+            {summary.reviewed.map((e) => <li key={`r-${e.code}-${e.channel}-${e.service}-${e.review}`}>{alarmTitle(e)} ({e.records} records), closed by review {e.review}</li>)}
             {audit.silences.some((s) => s.visit) && <li className="warn">Box sent nothing for part of a service visit</li>}
             {audit.silences.some((s) => !s.visit) && <li className="warn">Box sent nothing for a period outside any service visit</li>}
             {!audit.review_log.ok && <li className="bad">The review log was changed</li>}
             {summary.heavy_visit_use && <li className="bad">Heavy service visit use: {summary.busiest_week_hours} h within 7 days</li>}
             {!audit.visit_log.ok && <li className="bad">The service visit log was changed</li>}
-            {!counted && level === 'ok' && <li className="good">No exceptions recorded</li>}
+            {summary.status === 'NO_EXCEPTIONS_RECORDED' && <li className="good">No exceptions recorded</li>}
           </ul>
           <h3>Inspector decisions</h3>
           <ul>
-            {summary.reviews.map((r) => <li key={r.n}>{r.altered ? `Review ${r.n}: entry changed` : `Review ${r.n}: ${OUTCOMES[r.outcome!]}, ${targetTitle(r.target!)}. ${r.note} (${r.name}, name as typed, ${when(r.at!)})`}</li>)}
+            {summary.reviews.map((r) => <li key={r.n}>{r.altered ? `Review ${r.n}: entry changed` : `Review ${r.n}: ${OUTCOMES[r.outcome!]}, ${targetTitle(r.target!, r.channel, r.service)}. ${r.note} (${r.name}, name as typed, ${when(r.at!)})`}</li>)}
             {!summary.reviews.length && <li>None</li>}
           </ul>
           <h3>Service visits</h3>

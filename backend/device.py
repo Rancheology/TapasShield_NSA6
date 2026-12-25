@@ -397,7 +397,7 @@ class DeviceStore:
         alarms = [{**a, "service": visit["n"]} if visit and service.excused(a["code"], a["channel"], analysis["channels"], visit)
                   else a for a in analysis["alarms"]]
         for i, a in enumerate(alarms):
-            found = review.decision(reviews, a["code"], row["seq"])
+            found = review.decision(reviews, a["code"], row["seq"], a["channel"], "service" in a)
             if found:
                 alarms[i] = {**a, "review": found["outcome"]}
         return {**view, "altered": False, "prev_hash": p["prev_hash"], "ts": p["ts"], "source": p.get("source", "device"),
@@ -468,12 +468,11 @@ class DeviceStore:
         pem, rated, fitted = self._pem(boiler_id), self._rating_by_seq(boiler_id), self.fitted(boiler_id)
 
         def add(into, key, a, seq, ts):
-            c = into.setdefault(key, {"code": a["code"], "safety": a["safety"], "records": 0,
+            c = into.setdefault(key, {"code": a["code"], "channel": a["channel"], "service": "service" in a,
+                                      "safety": a["safety"], "records": 0,
                                       "first_seq": seq, "first_ts": ts})
             c["records"] += 1
             c["last_seq"], c["last_ts"] = seq, ts
-            if a["channel"] and a["channel"] not in c.setdefault("channels", []):
-                c["channels"].append(a["channel"])
             return c
 
         for r in reversed(self._rows(boiler_id)):
@@ -482,22 +481,29 @@ class DeviceStore:
             view = self._view(pem, rated(r["seq"]), r, fitted, visits, reviews)
             for a in view["alarms"]:
                 counted = "service" not in a
-                found = review.decision(reviews, a["code"], r["seq"])
-                if review.closes(found):
-                    add(done, (a["code"], found["n"]), a, r["seq"], view["ts"])["review"] = found["n"]
+                item = (a["code"], a["channel"], not counted)  # what one review can close
+                found = review.decision(reviews, a["code"], r["seq"], a["channel"], not counted)
+                closed = review.closes(found)
+                if closed:
+                    add(done, (*item, found["n"]), a, r["seq"], view["ts"])["review"] = found["n"]
                 elif found:  # follow-up asked for: it counts, visit or not
-                    add(counts, a["code"], a, r["seq"], view["ts"])["follow_up"] = True
+                    add(counts, item, a, r["seq"], view["ts"])["follow_up"] = True
                 else:
-                    add(counts if counted else excused, a["code"], a, r["seq"], view["ts"])
+                    add(counts if counted else excused, item, a, r["seq"], view["ts"])
                 if view["visit"]:
-                    add(in_visit[view["visit"]], (a["code"], counted), a, r["seq"], view["ts"])
+                    e = add(in_visit[view["visit"]], (a["code"], counted, closed), a, r["seq"], view["ts"])
+                    e["counted"], e["closed"] = counted, closed
         listed = [v if v["altered"] else {
             **v, "state": service.state(v), "late": v["start"] < v["logged_at"] - service.LATE_AFTER_S,
-            "events": [{**e, "counted": counted} for (_, counted), e in in_visit[v["n"]].items()],
+            "events": list(in_visit[v["n"]].values()),
             "silences": sum(s["visit"] == v["n"] for s in audit["silences"])} for v in visits]
         week_hours = service.busiest_week_hours(visits, time.time())
         heavy = week_hours > service.HEAVY_HOURS
-        heavy_review = review.decision(reviews, "HEAVY_VISIT_USE", len(visits)) if heavy else None
+        # A decision on heavy use stands only for visit time that had passed when it was made.
+        heavy_review = review.latest(reviews, "HEAVY_VISIT_USE") if heavy else None
+        if review.closes(heavy_review) and (service.busiest_week_hours(visits, time.time(), heavy_review["at"])
+                                            > service.HEAVY_HOURS):
+            heavy_review = None
         open_bad, open_service, closed_silences = heavy and not review.closes(heavy_review), False, False
         for s in audit["silences"]:
             found = review.decision(reviews, "SILENCE", s["seq"])

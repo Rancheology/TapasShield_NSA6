@@ -52,9 +52,9 @@ export const exceptionRecords = (s: Summary) => s.exceptions.reduce((n, e) => Ma
 export const OUTCOMES: Record<string, string> = {
   false_alarm: 'False alarm', accepted: 'Accepted service work', follow_up: 'Needs follow-up',
 };
-export const targetTitle = (target: string) =>
-  target === 'SILENCE' ? 'Box sent nothing' : target === 'HEAVY_VISIT_USE' ? 'Heavy service visit use' : alarmTitle({ code: target });
-export const channelList = (channels?: string[]) => (channels?.length ? `${channels.map(tag).join(', ')} · ` : '');
+export const targetTitle = (target: string, channel?: string | null, service?: boolean) =>
+  target === 'SILENCE' ? 'Box sent nothing' : target === 'HEAVY_VISIT_USE' ? 'Heavy service visit use'
+    : alarmTitle({ code: target, channel }) + (service ? ' (during a service visit)' : '');
 export const alarmLabel = (a: Alarm) => alarmTitle(a) +
   (a.review ? ` (${OUTCOMES[a.review].toLowerCase()})` : a.service ? ' (during service)' : '');
 /** Still asking for attention: not closed by an inspector, and not accounted for by a service visit. */

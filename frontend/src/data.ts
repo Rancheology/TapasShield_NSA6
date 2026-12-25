@@ -14,10 +14,10 @@ export type Rec = {
 };
 export type Exception = {
   code: string; safety: boolean; records: number; first_seq: number; first_ts: number; last_seq: number; last_ts: number;
-  channels?: string[]; follow_up?: boolean; review?: number;
+  channel: string | null; service: boolean; follow_up?: boolean; review?: number; closed?: boolean;
 };
 export type Review = {
-  n: number; altered: boolean; target?: string; upto?: number; outcome?: string; name?: string; note?: string; at?: number;
+  n: number; altered: boolean; target?: string; channel?: string | null; service?: boolean; upto?: number; outcome?: string; name?: string; note?: string; at?: number;
 };
 export type Summary = {
   boiler_id: string; status: string; silent_since: number | null; exceptions: Exception[]; note: string;

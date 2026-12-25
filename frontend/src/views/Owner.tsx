@@ -72,20 +72,20 @@ export default function Owner({ boiler, source }: { boiler: Boiler; source: Sour
           <ul className="events">
             {summary.audit.altered.map((a) => <li key={a.seq} className="bad">Record #{a.seq} was changed after signing</li>)}
             {summary.exceptions.slice().sort((a, b) => b.last_seq - a.last_seq).map((e) => (
-              <li key={e.code} className={e.safety ? 'bad' : 'warn'}>
+              <li key={`${e.code}-${e.channel}-${e.service}`} className={e.safety ? 'bad' : 'warn'}>
                 <b>{alarmTitle(e)}</b>
                 <small>{e.records} record(s) · last {when(e.last_ts)}</small>
               </li>
             ))}
             {summary.service_events.map((e) => (
-              <li key={`s-${e.code}`} className="warn">
+              <li key={`s-${e.code}-${e.channel}`} className="warn">
                 <b>{alarmTitle(e)} (during service)</b>
                 <small>{e.records} record(s) · last {when(e.last_ts)}</small>
               </li>
             ))}
             {summary.reviews.filter((r) => !r.altered).map((r) => (
               <li key={`r-${r.n}`} className={r.outcome === 'follow_up' ? 'bad' : 'good'}>
-                <b>Inspector: {OUTCOMES[r.outcome!].toLowerCase()} · {targetTitle(r.target!)}</b>
+                <b>Inspector: {OUTCOMES[r.outcome!].toLowerCase()} · {targetTitle(r.target!, r.channel, r.service)}</b>
                 <small>{r.note} · {when(r.at!)}</small>
               </li>
             ))}

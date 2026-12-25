@@ -71,11 +71,11 @@ def excused(code: str, channel: str | None, channels: dict, visit: dict) -> bool
     return False  # everything else counts, visit or not
 
 
-def busiest_week_hours(entries: list, now: float) -> float:
-    """Most visit time that has actually passed inside any 7 days. Back-to-back visits add up."""
+def busiest_week_hours(entries: list, now: float, since: float = 0) -> float:
+    """Most visit time that has actually passed inside any 7 days ending after `since`. Visits add up."""
     spans = [(max(v["start"], v["logged_at"]), min(v["end"], now)) for v in entries if not v["altered"]]
     week = HEAVY_DAYS * 86400
-    return max((sum(max(0, min(b, end) - max(a, end - week)) for a, b in spans) for _, end in spans),
+    return max((sum(max(0, min(b, end) - max(a, end - week)) for a, b in spans) for start, end in spans if end > max(start, since)),
                default=0) / 3600
 
 

@@ -1,18 +1,19 @@
 import { useState, type FormEvent } from 'react';
 import { apiBase, type Boiler, type Source } from '../data';
-import { alarmTitle, channelList, OUTCOMES, targetTitle, when } from '../words';
+import { alarmTitle, OUTCOMES, tag, targetTitle, when } from '../words';
 import Modal from './Modal';
 
-type Item = { target: string; upto: number; title: string; detail: string; bad: boolean };
+type Item = { target: string; channel?: string | null; service?: boolean; upto: number; title: string; detail: string; bad: boolean };
 
 /** Everything an inspector can still decide on. Edited or missing records are never in this list. */
 function openItems({ summary }: Boiler): Item[] {
   const items: Item[] = [...summary.exceptions, ...summary.service_events]
     .filter((e) => e.code !== 'RECORD_ALTERED')
     .map((e) => ({
-      target: e.code, upto: e.last_seq, title: alarmTitle(e), bad: summary.exceptions.includes(e),
-      detail: `${channelList(e.channels)}${e.records} record(s), #${e.first_seq} to #${e.last_seq}, last ${when(e.last_ts)}` +
-        (e.follow_up ? ' · follow-up asked for' : summary.exceptions.includes(e) ? '' : ' · during a service visit'),
+      target: e.code, channel: e.channel, service: e.service, upto: e.last_seq, title: alarmTitle(e),
+      bad: summary.exceptions.includes(e),
+      detail: `${e.channel ? `${tag(e.channel)} · ` : ''}${e.records} record(s), #${e.first_seq} to #${e.last_seq}, last ${when(e.last_ts)}` +
+        (e.service ? ' · during a service visit' : '') + (e.follow_up ? ' · follow-up asked for' : ''),
     }));
   const quiet = summary.audit.silences.filter((s) => !s.review || s.review === 'follow_up');
   if (quiet.length) {
@@ -44,7 +45,7 @@ export default function Reviews({ boiler, source }: { boiler: Boiler; source: So
       const res = await fetch(`${apiBase(source)}/${encodeURIComponent(boiler.id)}/reviews`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...f, target: item!.target, upto: item!.upto }),
+        body: JSON.stringify({ ...f, target: item!.target, channel: item!.channel, service: !!item!.service, upto: item!.upto }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'check the entries');
@@ -61,7 +62,7 @@ export default function Reviews({ boiler, source }: { boiler: Boiler; source: So
       {!items.length && <p className="muted">Nothing is waiting for a review.</p>}
       <ul className="events">
         {items.map((i) => (
-          <li key={i.target + i.bad} className={i.bad ? 'bad' : 'warn'}>
+          <li key={`${i.target}-${i.channel}-${i.service}`} className={i.bad ? 'bad' : 'warn'}>
             <b>{i.title}</b>
             <small>{i.detail}</small>
             <button type="button" className="btn no-print" onClick={() => { setSaid(''); setItem(i); }}>Review</button>
@@ -76,9 +77,9 @@ export default function Reviews({ boiler, source }: { boiler: Boiler; source: So
           <li key={r.n} className="bad"><b>Review {r.n}: entry changed after it was saved. It closes nothing.</b></li>
         ) : (
           <li key={r.n} className={r.outcome === 'follow_up' ? 'bad' : 'good'}>
-            <b>{OUTCOMES[r.outcome!]}: {targetTitle(r.target!)}</b>
+            <b>{OUTCOMES[r.outcome!]}: {targetTitle(r.target!, r.channel, r.service)}</b>
             <small>{r.note}</small>
-            <small>{r.name} (name as typed), {when(r.at!)} · covers up to {r.target === 'HEAVY_VISIT_USE' ? 'visit' : 'record'} {r.upto}</small>
+            <small>{r.name} (name as typed), {when(r.at!)} · covers {r.target === 'HEAVY_VISIT_USE' ? 'visit time up to then' : `up to record ${r.upto}`}</small>
           </li>
         ))}
       </ul>

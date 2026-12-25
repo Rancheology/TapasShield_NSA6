@@ -12,9 +12,11 @@ from backend.sim import SIM_ID
 from tests.test_visits import COLD, Box
 
 
-def review(box, target, outcome="false_alarm", upto=None):
+def review(box, target, outcome="false_alarm", channel=None, service=False):
+    if channel is None and target == "OPEN_LOOP":
+        channel = "PT_101"
     return box.store.add_review("B1", ReviewRequest(
-        target=target, upto=box.seq if upto is None else upto, outcome=outcome,
+        target=target, channel=channel, service=service, upto=box.seq, outcome=outcome,
         name="S. Iyer", note="checked on site"))
 
 
@@ -56,13 +58,43 @@ def test_a_later_review_does_not_relabel_an_earlier_decision():
     assert [e["review"] for e in box.summary()["reviewed"]] == [1, 2]
 
 
+def test_a_review_closes_only_the_item_shown():
+    box = Box()
+    box.send(at=0, PT_101=None)          # hot boiler, before any visit: counts
+    box.visit()
+    box.send(at=10, TT_102=None, **{"TT_101": 192.0})  # flue wire pulled inside the visit
+    review(box, "OPEN_LOOP", "accepted", channel="TT_102", service=True)
+    s = box.summary()
+    assert s["status"] == "NEEDS_INSPECTION" and [e["channel"] for e in s["exceptions"]] == ["PT_101"]
+    review(box, "OPEN_LOOP", channel="PT_101", service=True)  # wrong group: closes nothing counted
+    assert box.summary()["status"] == "NEEDS_INSPECTION"
+
+
+def test_heavy_use_review_does_not_cover_visit_time_that_comes_later(monkeypatch):
+    box = Box()
+    day, t = 86400, box.now
+    entries = [{"n": n, "altered": False, "after_seq": 0, "logged_at": 0, "start": t + n * day,
+                "end": t + n * day + 13 * 3600, "name": "A", "reason": "repair", "details": ""} for n in range(6)]
+    log = box.store.visits("B1")[1]
+    box.store.visits = lambda b: (entries, log)
+    box.send(at=0)
+    clock = [t + 2 * day]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    assert box.summary()["heavy_visit_use"]
+    box.store.add_review("B1", ReviewRequest(target="HEAVY_VISIT_USE", upto=6, outcome="accepted",
+                                             name="S. Iyer", note="boiler rebuild"))
+    assert box.summary()["heavy_visit_review"] == "accepted"
+    clock[0] = t + 4 * day
+    assert box.summary()["heavy_visit_review"] is None and box.summary()["status"] == "NEEDS_INSPECTION"
+
+
 def test_service_events_and_silences_can_be_reviewed():
     box = Box()
     box.visit()
     box.send(at=10, PT_101=None, **COLD)
     box.send(at=3000, PT_101=0.0, **COLD)
     assert box.summary()["status"] == "SERVICE_EVENTS_TO_REVIEW"
-    review(box, "OPEN_LOOP", "accepted")
+    review(box, "OPEN_LOOP", "accepted", service=True)
     assert box.summary()["status"] == "SERVICE_EVENTS_TO_REVIEW"  # the silence is still open
     review(box, "SILENCE", "accepted")
     s = box.summary()
@@ -134,10 +166,10 @@ def test_demo_boiler_review_needs_no_code():
     item = client.get(f"{base}/summary").json()["exceptions"][0]
     client.post("/api/sim/scenario/normal")
     assert client.post(f"{base}/reviews", json={
-        "target": item["code"], "upto": item["last_seq"], "outcome": "false_alarm",
+        "target": item["code"], "channel": item["channel"], "upto": item["last_seq"], "outcome": "false_alarm",
         "name": "S. Iyer", "note": "demo"}).status_code == 422  # reason too short
     assert client.post(f"{base}/reviews", json={
-        "target": item["code"], "upto": item["last_seq"], "outcome": "false_alarm",
+        "target": item["code"], "channel": item["channel"], "upto": item["last_seq"], "outcome": "false_alarm",
         "name": "S. Iyer", "note": "loose terminal"}).status_code == 200
     assert client.get(f"{base}/summary").json()["status"] == "REVIEWED_NOTHING_OPEN"
     client.post("/api/sim/reset")

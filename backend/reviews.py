@@ -1,8 +1,8 @@
 """
 Inspector reviews: a decision written beside an alarm, never instead of it.
 
-A review covers one kind of event up to the last record the inspector was looking at, so anything
-that happens afterwards is open again. Edited or missing records are evidence of tampering and
+A review covers exactly the item shown: one kind of alarm, on one input, either counted or during a
+service visit, up to the last record the inspector was looking at. Anything else stays open. Edited or missing records are evidence of tampering and
 cannot be reviewed away. The name on a review is what someone typed.
 """
 
@@ -17,6 +17,8 @@ TARGETS = {"ENCLOSURE_TAMPER", "OPEN_LOOP", "OVER_RANGE", "NO_DATA", "LOW_WATER"
 
 class ReviewRequest(BaseModel):
     target: str = Field(max_length=40)
+    channel: str | None = Field(None, max_length=10)  # which input, where the alarm has one
+    service: bool = False  # the item was listed as during a service visit
     upto: int  # last record number shown; for HEAVY_VISIT_USE, last visit number
     outcome: str = Field(max_length=20)
     name: str = Field(max_length=80)
@@ -37,17 +39,22 @@ def new_review(req: ReviewRequest, newest: int, now: int) -> dict:
         raise ValueError("write the reason for this decision")
     if not 1 <= req.upto <= newest:
         raise ValueError("there is nothing that far in the record")
-    return {"target": req.target, "upto": req.upto, "outcome": req.outcome, "name": name, "note": note, "at": now}
+    return {"target": req.target, "channel": req.channel, "service": req.service, "upto": req.upto, "outcome": req.outcome, "name": name, "note": note, "at": now}
 
 
-def decision(reviews: list, target: str, seq: int):
+def decision(reviews: list, target: str, seq: int, channel: str | None = None, service: bool = False):
     """The review in force for one event, or None. A closed decision stands until "follow-up" reopens it."""
     found = None
     for r in reviews:
-        if not r["altered"] and r["target"] == target and seq <= r["upto"]:
+        if (not r["altered"] and (r["target"], r["channel"], r["service"]) == (target, channel, service)
+                and seq <= r["upto"]):
             if not (found and closes(found) and closes(r)):
                 found = r
     return found
+
+
+def latest(reviews: list, target: str):
+    return next((r for r in reversed(reviews) if not r["altered"] and r["target"] == target), None)
 
 
 def closes(review) -> bool:
