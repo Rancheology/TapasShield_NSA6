@@ -116,7 +116,7 @@ function Site({ view, setView, source, setSource }:
         {!simulated && !loading && !ids.length && <p className="card">No device is registered yet. See README, “Connect a device”.</p>}
         {boiler && (view === 'owner'
           ? <Owner boiler={boiler} source={source} />
-          : <Inspector key={`${source}-${boiler.id}`} boiler={boiler} simulated={simulated} onTamper={() => post('scenario/edit-log')} />)}
+          : <Inspector key={`${source}-${boiler.id}`} boiler={boiler} source={source} onTamper={() => post('scenario/edit-log')} />)}
       </main>
 
       <footer className="wrap">

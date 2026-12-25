@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 export type Source = 'sim' | 'device';
 export type Channel = { label: string; unit: string; ma: number | null; value: number | null; state: string };
-export type Alarm = { code: string; channel: string | null; safety: boolean; service?: number };
+export type Alarm = { code: string; channel: string | null; safety: boolean; service?: number; review?: string };
 export type Visit = {
   n: number; altered: boolean; name?: string; reason?: string; details?: string; start: number; end: number;
   logged_at?: number; late?: boolean; state?: 'upcoming' | 'open' | 'ended'; silences?: number;
@@ -14,13 +14,19 @@ export type Rec = {
 };
 export type Exception = {
   code: string; safety: boolean; records: number; first_seq: number; first_ts: number; last_seq: number; last_ts: number;
+  channels?: string[]; follow_up?: boolean; review?: number;
+};
+export type Review = {
+  n: number; altered: boolean; target?: string; upto?: number; outcome?: string; name?: string; note?: string; at?: number;
 };
 export type Summary = {
   boiler_id: string; status: string; silent_since: number | null; exceptions: Exception[]; note: string;
+  reviewed: Exception[]; reviews: Review[]; heavy_visit_review: string | null;
   service_events: Exception[]; visits: Visit[]; busiest_week_hours: number; heavy_visit_use: boolean;
   audit: {
     records: number; intact: boolean; altered: { seq: number }[]; gaps: { after_seq: number; seq: number }[];
-    silences: { seq: number; from_ts: number; to_ts: number; visit: number | null }[];
+    silences: { seq: number; from_ts: number; to_ts: number; visit: number | null; review: string | null }[];
+    review_log: { ok: boolean; altered: number[]; missing: number[]; tip_hash: string };
     visit_log: { ok: boolean; altered: number[]; missing: number[]; tip_hash: string }; newest_removed: number; rated_bar: number;
     not_fitted: string[]; rating_changes: { after_seq: number; old_bar: number; new_bar: number; at: number }[];
     tip: { seq: number; hash: string }; key_fingerprint: string | null; public_key_pem: string | null;

@@ -5,7 +5,7 @@ import Trend from '../components/Trend';
 import Loops from '../components/Loops';
 import Performance from '../components/Performance';
 import { VisitForm } from '../components/Visits';
-import { alarmAction, alarmLabel, alarmTitle, when } from '../words';
+import { alarmAction, alarmLabel, alarmTitle, isOpen, OUTCOMES, targetTitle, when } from '../words';
 
 export default function Owner({ boiler, source }: { boiler: Boiler; source: Source }) {
   const { latest, records, summary } = boiler;
@@ -13,10 +13,10 @@ export default function Owner({ boiler, source }: { boiler: Boiler; source: Sour
   if (!latest) return <p className="card">Registered, but no readings have arrived from this boiler yet.</p>;
 
   const offline = !latest.online;
-  // Alarms that count come first, safety ones before the rest; those a visit accounts for come last.
-  const alarms = latest.alarms.slice().sort((a, b) => +!!a.service - +!!b.service || +b.safety - +a.safety);
+  // Open alarms come first, safety ones before the rest; those explained by a visit or a review come last.
+  const alarms = latest.alarms.slice().sort((a, b) => +isOpen(b) - +isOpen(a) || +b.safety - +a.safety);
   const top = alarms[0];
-  const stop = alarms.some((a) => a.safety && !a.service);
+  const stop = alarms.some((a) => a.safety && isOpen(a));
   const level = latest.altered ? 'stop' : offline ? 'off' : stop ? 'stop' : latest.alarms.length ? 'check' : 'ok';
   const headline = latest.altered ? 'The latest stored record was changed'
     : offline ? 'No data is arriving from the boiler'
@@ -24,7 +24,7 @@ export default function Owner({ boiler, source }: { boiler: Boiler; source: Sour
     : 'Boiler readings are normal';
   const action = latest.altered ? 'Its values are hidden. Tell your inspector.'
     : offline ? `Last record ${when(latest.ts)}. Check the box, its power and its network. Watch the gauge directly.`
-    : top ? (top.service ? 'Logged service work is in progress. Check the gauge before you rely on the boiler.' : alarmAction(top.code))
+    : top ? (isOpen(top) ? alarmAction(top.code) : `${top.review ? 'Your inspector has reviewed this.' : 'Logged service work is in progress.'} Check the gauge before you rely on the boiler.`)
     : 'Nothing needs your attention right now.';
 
   return (
@@ -68,7 +68,7 @@ export default function Owner({ boiler, source }: { boiler: Boiler; source: Sour
 
         <section className="card">
           <h3>What has happened</h3>
-          {!summary.exceptions.length && !summary.service_events.length && !summary.audit.altered.length && <p className="muted">No problems recorded so far.</p>}
+          {!summary.exceptions.length && !summary.service_events.length && !summary.reviewed.length && !summary.audit.altered.length && <p className="muted">No problems recorded so far.</p>}
           <ul className="events">
             {summary.audit.altered.map((a) => <li key={a.seq} className="bad">Record #{a.seq} was changed after signing</li>)}
             {summary.exceptions.slice().sort((a, b) => b.last_seq - a.last_seq).map((e) => (
@@ -81,6 +81,12 @@ export default function Owner({ boiler, source }: { boiler: Boiler; source: Sour
               <li key={`s-${e.code}`} className="warn">
                 <b>{alarmTitle(e)} (during service)</b>
                 <small>{e.records} record(s) · last {when(e.last_ts)}</small>
+              </li>
+            ))}
+            {summary.reviews.filter((r) => !r.altered).map((r) => (
+              <li key={`r-${r.n}`} className={r.outcome === 'follow_up' ? 'bad' : 'good'}>
+                <b>Inspector: {OUTCOMES[r.outcome!].toLowerCase()} · {targetTitle(r.target!)}</b>
+                <small>{r.note} · {when(r.at!)}</small>
               </li>
             ))}
           </ul>
