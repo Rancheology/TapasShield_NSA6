@@ -114,7 +114,7 @@ function Site({ view, setView, source, setSource }:
         {error && <p role="alert" className="note warn">{error}</p>}
         {!simulated && !loading && !ids.length && <p className="card">No device is registered yet. See README, “Connect a device”.</p>}
         {boiler && (view === 'owner'
-          ? <Owner boiler={boiler} />
+          ? <Owner boiler={boiler} source={source} />
           : <Inspector key={`${source}-${boiler.id}`} boiler={boiler} simulated={simulated} onTamper={() => post('scenario/edit-log')} />)}
       </main>
 

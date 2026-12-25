@@ -2,19 +2,26 @@ import { useEffect, useState } from 'react';
 
 export type Source = 'sim' | 'device';
 export type Channel = { label: string; unit: string; ma: number | null; value: number | null; state: string };
-export type Alarm = { code: string; channel: string | null; safety: boolean };
+export type Alarm = { code: string; channel: string | null; safety: boolean; service?: number };
+export type Visit = {
+  n: number; altered: boolean; name?: string; reason?: string; details?: string; start: number; end: number;
+  logged_at?: number; late?: boolean; state?: 'upcoming' | 'open' | 'ended'; silences?: number;
+  events?: (Exception & { counted: boolean })[];
+};
 export type Rec = {
   seq: number; ts: number; received_at: number; hash: string; chain_ok: boolean; altered: boolean;
-  source: string; signature: string; raw_hash: string; prev_hash?: string; channels: Record<string, Channel>; alarms: Alarm[]; online?: boolean;
+  source: string; signature: string; raw_hash: string; prev_hash?: string; visit?: number | null; channels: Record<string, Channel>; alarms: Alarm[]; online?: boolean;
 };
 export type Exception = {
   code: string; safety: boolean; records: number; first_seq: number; first_ts: number; last_seq: number; last_ts: number;
 };
 export type Summary = {
   boiler_id: string; status: string; silent_since: number | null; exceptions: Exception[]; note: string;
+  service_events: Exception[]; visits: Visit[];
   audit: {
     records: number; intact: boolean; altered: { seq: number }[]; gaps: { after_seq: number; seq: number }[];
-    silences: { seq: number; from_ts: number; to_ts: number }[]; newest_removed: number; rated_bar: number;
+    silences: { seq: number; from_ts: number; to_ts: number; visit: number | null }[];
+    visit_log: { ok: boolean; altered: number[]; missing: number[]; tip_hash: string }; newest_removed: number; rated_bar: number;
     not_fitted: string[]; rating_changes: { after_seq: number; old_bar: number; new_bar: number; at: number }[];
     tip: { seq: number; hash: string }; key_fingerprint: string | null; public_key_pem: string | null;
   };

@@ -13,7 +13,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, HTTPException
 
-from backend.device import CHANNELS, GENESIS, DeviceStore
+from backend.device import CHANNELS, GENESIS, DeviceStore, log_visit
+from backend.visits import VisitRequest
 
 SIM_ID = "SIM-BOILER-01"
 RATED_BAR = 15.0
@@ -110,6 +111,11 @@ def records(boiler_id: str, limit: int = 50):
 @router.get("/{boiler_id}/summary")
 def summary(boiler_id: str):
     return sim.store.summary(_known(boiler_id))
+
+
+@router.post("/{boiler_id}/visits")
+def add_visit(boiler_id: str, req: VisitRequest):
+    return log_visit(sim.store, _known(boiler_id), req)
 
 
 @router.post("/scenario/{name}")

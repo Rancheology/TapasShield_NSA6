@@ -64,6 +64,16 @@ If the unit's flash is erased it makes a new key and restarts its sequence, so r
 
 I2C: SDA GPIO8, SCL GPIO9. Tamper switch GPIO5 to GND, closed while the lid is shut (link it if there is no switch), green LED GPIO6, red LED GPIO7. Each loop has a 150 ohm shunt. The inputs are not isolated: read [hardware/README.md](hardware/README.md) before wiring.
 
+## Service visits
+
+Planned work looks like tampering: the lid opens, a transmitter is unplugged, the drum is drained. So the person responsible logs a **service visit** in the Owner View before the work: name, reason, start and length (24 hours at most; it ends by itself). Every alarm is still recorded. Inside the visit these are listed as "during service" and do not count against the boiler:
+
+- lid open, lost or out-of-range signal, and the box being switched off;
+- low water, but only while the steam temperature reading proves the boiler is cold (below 90 °C, our own judgment, not a legal limit);
+- over pressure, only for a visit logged as a hydraulic test, and only while cold.
+
+Everything else counts as usual, including missing or edited records. A visit logged late covers nothing before it was logged. The Inspector View lists every visit and what happened in it, and the best result it can then show is "Service events to review". A service visit is not for a structural alteration or an accident: those go to the boiler authority.
+
 ## What the record can and cannot show
 
 Shown in the Owner and Inspector views: an edited record, a missing sequence number, newest records deleted from the database, and a stretch of device time with no readings (unit off, or its queue overflowed).
@@ -72,6 +82,8 @@ Shown in the Owner and Inspector views: an edited record, a missing sequence num
 
 - **Whoever runs the server** can rewrite the database, including the device's public key and the saved chain position. To detect this, the inspector must write down the record number, hash and device key fingerprint shown in the Inspector View, and compare them later (and the rated pressure shown beside them, which decides what counts as overpressure). Nothing publishes them automatically.
 - **Whoever holds the board** can read the signing key from flash, or feed it false signals. The steam-temperature cross-check catches some faked pressure readings, not all.
+- **Anyone who can reach the server** can log a service visit under any name: there are no logins. A false visit can only reclassify the alarms listed above, and it stays listed. Visits are chained to each other, so write down the visit count and hash too.
+- **A faked temperature reading** can make a hot boiler look cold to the service visit rules.
 - **Outages** longer than the queue (about 7 hours, less with frequent alarms) drop the oldest records. This shows as a gap; what was in it is lost.
 - **Readings before the unit first gets network time** are marked "time unknown".
 - **The simulator** and its buttons have no login. Its records are kept in memory, apart from real devices, and say nothing about a real boiler.
