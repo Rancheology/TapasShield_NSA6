@@ -3,11 +3,13 @@ import type { Boiler } from '../data';
 import Cluster from '../components/Cluster';
 import Loops from '../components/Loops';
 import Modal from '../components/Modal';
-import { alarmTitle, fittedText, tag, when } from '../words';
+import { VisitLog } from '../components/Visits';
+import { alarmLabel, alarmTitle, fittedText, tag, when } from '../words';
 
 const VERDICT: Record<string, [string, string]> = {
   NO_EXCEPTIONS_RECORDED: ['ok', 'No exceptions recorded'],
   NEEDS_INSPECTION: ['stop', 'Needs inspection'],
+  SERVICE_EVENTS_TO_REVIEW: ['check', 'Service events to review'],
   NO_DATA_ARRIVING: ['check', 'No data arriving'],
   NO_DATA: ['off', 'No records'],
 };
@@ -29,13 +31,18 @@ export default function Inspector({ boiler, simulated, onTamper }:
     [!audit.gaps.length, 'Record numbers run without a gap',
       `${audit.gaps.length} gap(s), after ${audit.gaps.map((g) => `#${g.after_seq}`).join(', ')}`],
     [!audit.newest_removed, 'No newest records deleted', `${audit.newest_removed} newest record(s) removed`],
-    [!audit.silences.length, 'No unexplained silent periods',
-      audit.silences.map((s) => `${when(s.from_ts)} to ${when(s.to_ts)}`).join('; ')],
+    [!audit.silences.some((s) => !s.visit), 'No unexplained silent periods',
+      audit.silences.filter((s) => !s.visit).map((s) => `${when(s.from_ts)} to ${when(s.to_ts)}`).join('; ')],
+    [audit.visit_log.ok, 'Service visit entries unchanged',
+      `Service visit entries changed or removed: ${[...audit.visit_log.altered, ...audit.visit_log.missing].join(', ')}`],
+    [!summary.heavy_visit_use, 'Service visit time is 24 h or less in any 7 days',
+      `Heavy service visit use: ${summary.busiest_week_hours} h within 7 days`],
     [!audit.rating_changes.length, `Rated pressure unchanged at ${audit.rated_bar} bar`,
       audit.rating_changes.map((c) => `Changed ${c.old_bar} → ${c.new_bar} bar on ${when(Math.floor(c.at))}; up to #${c.after_seq} judged at ${c.old_bar} bar`).join('; ')],
   ];
 
   const bad = audit.altered.length > 0 || !audit.intact;
+  const counted = summary.exceptions.length + audit.altered.length;
   // The summary is rebuilt from every stored byte on each request, so this is a full re-check.
   const runAudit = () => {
     setAuditing(true);
@@ -79,7 +86,7 @@ export default function Inspector({ boiler, simulated, onTamper }:
         <div><small>Registered MAWP</small><b>{audit.rated_bar.toFixed(2)} bar</b></div>
         <div><small>Signing key</small><b>{simulated ? 'Software P-256' : 'ECDSA P-256'}</b><small>{simulated ? 'Demo key' : 'Held in ESP32 flash'}</small></div>
         <div><small>Hash chain integrity</small><b className={bad ? 'bad' : 'good'}>{bad ? 'BROKEN / CORRUPTED' : '100% UNBROKEN'}</b><small>Genesis 00000000…</small></div>
-        <div><small>Summary status</small><b className={level === 'ok' ? 'good' : 'bad'}>{verdict.toUpperCase()}</b><small>Over the whole record</small></div>
+        <div><small>Summary status</small><b className={{ ok: 'good', check: 'warn' }[level] ?? 'bad'}>{verdict.toUpperCase()}</b><small>Over the whole record</small></div>
       </div>
 
       {audit.altered.length > 0 && (
@@ -119,10 +126,13 @@ export default function Inspector({ boiler, simulated, onTamper }:
             <dt>Its hash</dt><dd title={audit.tip.hash}>{audit.tip.hash.slice(0, 16)}</dd>
             <dt>Box key</dt><dd>{audit.key_fingerprint}</dd>
             <dt>Rated</dt><dd>{audit.rated_bar} bar</dd>
+            <dt>Visit log</dt><dd title={audit.visit_log.tip_hash}>{summary.visits.length} · {audit.visit_log.tip_hash.slice(0, 16)}</dd>
           </dl>
-          <p className="muted small">Compare them at your next visit. Whoever runs the server could rewrite its database.</p>
+          <p className="muted small">Compare them at your next visit. Whoever runs the server could rewrite its database, even add a past service visit, so check each visit with the person named.</p>
         </section>
       </div>
+
+      <VisitLog visits={summary.visits} />
 
       <section className="card">
         <h3>Exceptions</h3>
@@ -142,7 +152,7 @@ export default function Inspector({ boiler, simulated, onTamper }:
               </tbody>
             </table>
           </div>
-        ) : <p className="muted">No alarm in any record that passes its signature check.</p>}
+        ) : <p className="muted">{summary.service_events.length ? 'No alarm outside a service visit.' : 'No alarm in any record that passes its signature check.'}</p>}
       </section>
 
       <section className="card log">
@@ -161,7 +171,7 @@ export default function Inspector({ boiler, simulated, onTamper }:
                   {['PT_101', 'TT_101', 'LT_101'].map((k) => (
                     <td key={k} aria-label={tag(k)}>{r.channels[k]?.value ?? '—'}</td>
                   ))}
-                  <td className={r.alarms.length ? 'bad' : 'muted'}>{r.alarms.map(alarmTitle).join(', ') || 'none'}</td>
+                  <td className={r.alarms.some((a) => !a.service) ? 'bad' : r.alarms.length ? 'warn' : 'muted'}>{r.alarms.map(alarmLabel).join(', ') || 'none'}</td>
                   <td className="mono" title={r.hash}>{r.hash.slice(0, 8)}</td>
                 </tr>
               ))}
@@ -227,7 +237,16 @@ export default function Inspector({ boiler, simulated, onTamper }:
           <ul>
             {audit.altered.map((a) => <li key={a.seq} className="bad">Stored record #{a.seq} was altered after signing</li>)}
             {summary.exceptions.map((e) => <li key={e.code} className="bad">{alarmTitle(e)} ({e.records} records)</li>)}
-            {!audit.altered.length && !summary.exceptions.length && <li className="good">No exceptions recorded</li>}
+            {summary.service_events.map((e) => <li key={`s-${e.code}`} className="warn">{alarmTitle(e)} during a service visit ({e.records} records)</li>)}
+            {audit.silences.some((s) => s.visit) && <li className="warn">Box sent nothing for part of a service visit</li>}
+            {summary.heavy_visit_use && <li className="bad">Heavy service visit use: {summary.busiest_week_hours} h within 7 days</li>}
+            {!audit.visit_log.ok && <li className="bad">The service visit log was changed</li>}
+            {!counted && level === 'ok' && <li className="good">No exceptions recorded</li>}
+          </ul>
+          <h3>Service visits</h3>
+          <ul>
+            {summary.visits.map((v) => <li key={v.n}>{v.altered ? `Visit ${v.n}: entry changed` : `Visit ${v.n}: ${v.name} (name as typed), ${when(v.start)} to ${when(v.end)}${v.late ? ', logged late' : ''}`}</li>)}
+            {!summary.visits.length && <li>None logged</li>}
           </ul>
         </Modal>
       )}

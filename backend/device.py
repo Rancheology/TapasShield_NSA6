@@ -11,6 +11,8 @@ rated pressure in bar gauge (the same number as RATED_BAR in the firmware's secr
 
 Correct a wrong rating (applies to records received from now on; the change is kept and shown):
     python -m backend.device rerate BOILER-ID RATED_BAR
+
+Planned work is logged as a service visit before it starts (see backend/visits.py).
 """
 
 import hashlib
@@ -27,6 +29,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, HTTPException, Request
 from iapws import IAPWS97
+
+from backend import visits as service
 
 DB_PATH = os.environ.get(
     "TAPASSHIELD_DB", str(Path(__file__).resolve().parent.parent / "data" / "tapasshield.db")
@@ -157,6 +161,9 @@ class DeviceStore:
             CREATE TABLE IF NOT EXISTS tips (boiler_id TEXT PRIMARY KEY, seq INTEGER, hash TEXT);
             CREATE TABLE IF NOT EXISTS rating_changes (
                 boiler_id TEXT, after_seq INTEGER, old_bar REAL, new_bar REAL, at REAL);
+            CREATE TABLE IF NOT EXISTS visits (
+                boiler_id TEXT, n INTEGER, body TEXT, hash TEXT, PRIMARY KEY (boiler_id, n));
+            CREATE TABLE IF NOT EXISTS visit_tips (boiler_id TEXT PRIMARY KEY, n INTEGER, hash TEXT);
             """
         )
         if "rated_bar" not in [c["name"] for c in self.db.execute("PRAGMA table_info(devices)")]:
@@ -235,6 +242,55 @@ class DeviceStore:
             row = self.db.execute("SELECT fitted FROM devices WHERE boiler_id=?", (boiler_id,)).fetchone()
         return row["fitted"] if row else ALL_FITTED
 
+    def add_visit(self, boiler_id: str, req: service.VisitRequest) -> dict:
+        """Append-only. Each entry is chained to the one before and to the newest record held."""
+        visit = service.new_visit(req, int(time.time()))
+        with self.lock, self.db:
+            if self._pem(boiler_id) is None:
+                raise ValueError("unknown boiler id")
+            old = self.visits(boiler_id)[0]
+            if any(v for v in old if not v["altered"] and visit["start"] < v["end"] and visit["end"] > v["start"]):
+                raise ValueError("this overlaps a visit that is already logged")
+            tip = self.db.execute("SELECT n, hash FROM visit_tips WHERE boiler_id=?", (boiler_id,)).fetchone()
+            last = self.db.execute("SELECT seq FROM tips WHERE boiler_id=?", (boiler_id,)).fetchone()
+            visit.update(n=(tip["n"] if tip else 0) + 1, boiler_id=boiler_id, after_seq=last["seq"] if last else 0,
+                         prev_hash=tip["hash"] if tip else GENESIS)
+            body = json.dumps(visit, separators=(",", ":"))
+            digest = hashlib.sha256(body.encode()).hexdigest()
+            self.db.execute("INSERT INTO visits VALUES (?,?,?,?)", (boiler_id, visit["n"], body, digest))
+            self.db.execute("INSERT OR REPLACE INTO visit_tips VALUES (?,?,?)", (boiler_id, visit["n"], digest))
+        return visit
+
+    def visits(self, boiler_id: str):
+        """(entries, log check). An entry that no longer matches its hash excuses nothing."""
+        with self.lock:
+            rows = self.db.execute("SELECT * FROM visits WHERE boiler_id=? ORDER BY n", (boiler_id,)).fetchall()
+            tip = self.db.execute("SELECT n, hash FROM visit_tips WHERE boiler_id=?", (boiler_id,)).fetchone()
+        entries, altered, missing, prev = [], [], [], (0, GENESIS)
+        for row in rows:
+            try:
+                v = json.loads(row["body"])
+                ok = (hashlib.sha256(row["body"].encode()).hexdigest() == row["hash"]
+                      and v["n"] == row["n"] and v["boiler_id"] == boiler_id)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                ok = False
+            if row["n"] != prev[0] + 1:
+                missing += range(prev[0] + 1, row["n"])
+            elif ok and v["prev_hash"] != prev[1]:
+                ok = False
+            if ok:
+                entries.append({**v, "altered": False})
+            else:
+                altered.append(row["n"])
+                entries.append({"n": row["n"], "altered": True})
+            prev = (row["n"], row["hash"])
+        if tip:
+            missing += range(prev[0] + 1, tip["n"] + 1)
+            if tip["n"] == prev[0] and tip["hash"] != prev[1] and prev[0] not in altered:
+                altered.append(prev[0])
+                entries[-1] = {"n": prev[0], "altered": True}
+        return entries, {"ok": not (altered or missing), "altered": altered, "missing": missing, "tip_hash": prev[1]}
+
     def _key(self, boiler_id: str):
         pem = self._pem(boiler_id)
         return serialization.load_pem_public_key(pem.encode()) if pem else None
@@ -300,7 +356,7 @@ class DeviceStore:
                 "SELECT * FROM records WHERE boiler_id=? ORDER BY seq DESC LIMIT ?", (boiler_id, limit)
             ).fetchall()
 
-    def _view(self, pem, rated, row, fitted) -> dict:
+    def _view(self, pem, rated, row, fitted, visits) -> dict:
         view = {"seq": row["seq"], "received_at": row["received_at"], "hash": row["hash"],
                 "chain_ok": bool(row["chain_ok"]), "signature": row["signature"],
                 # what the stored bytes hash to now; differs from "hash" once someone edits them
@@ -310,19 +366,24 @@ class DeviceStore:
             return {**view, "altered": True, "ts": 0, "source": "unknown", "channels": {},
                     "alarms": [{"code": "RECORD_ALTERED", "channel": None, "safety": False}]}
         p, analysis = checked
-        return {**view, "altered": False, "prev_hash": p["prev_hash"], "ts": p["ts"], "source": p.get("source", "device"), **analysis}
+        visit = next((v for v in visits if not v["altered"] and service.covers(v, row["seq"], p["ts"])), None)
+        alarms = [{**a, "service": visit["n"]} if visit and service.excused(a["code"], a["channel"], analysis["channels"], visit)
+                  else a for a in analysis["alarms"]]
+        return {**view, "altered": False, "prev_hash": p["prev_hash"], "ts": p["ts"], "source": p.get("source", "device"),
+                "channels": analysis["channels"], "alarms": alarms,
+                "visit": visit["n"] if visit else None}
 
     def records(self, boiler_id: str, limit: int = 50) -> list:
         pem, rated = self._pem(boiler_id), self._rating_by_seq(boiler_id)
-        fitted = self.fitted(boiler_id)
-        return [self._view(pem, rated(r["seq"]), r, fitted) for r in self._rows(boiler_id, max(1, min(limit, 500)))]
+        fitted, visits = self.fitted(boiler_id), self.visits(boiler_id)[0]
+        return [self._view(pem, rated(r["seq"]), r, fitted, visits) for r in self._rows(boiler_id, max(1, min(limit, 500)))]
 
     def latest(self, boiler_id: str):
         rows = self._rows(boiler_id, 1)
         if not rows:
             return None
         view = self._view(self._pem(boiler_id), self._rating_by_seq(boiler_id)(rows[0]["seq"]), rows[0],
-                          self.fitted(boiler_id))
+                          self.fitted(boiler_id), self.visits(boiler_id)[0])
         view["online"] = time.time() - view["received_at"] < OFFLINE_AFTER_S
         return view
 
@@ -332,8 +393,9 @@ class DeviceStore:
             rows = list(reversed(self._rows(boiler_id)))
             tip = self.db.execute("SELECT seq, hash FROM tips WHERE boiler_id=?", (boiler_id,)).fetchone()
             pem, rated = self._pem(boiler_id), self._rating_by_seq(boiler_id)
+        visits, visit_log = self.visits(boiler_id)
         problems, gaps, silences, prev = [], [], [], (0, GENESIS)
-        timed = None  # (seq, ts) of the last record that knew the time
+        timed = None  # (seq, ts, readings) of the last record that knew the time
         for r in rows:
             checked = self._check(pem, rated(r["seq"]), r, self.fitted(boiler_id))
             if checked is None:
@@ -346,13 +408,17 @@ class DeviceStore:
                     gaps.append({"after_seq": prev[0], "seq": p["seq"]})
                 if p["ts"]:
                     if timed and p["ts"] - timed[1] > (p["seq"] - timed[0]) * RECORD_EVERY_S + SILENCE_S:
+                        # Excused only if the boiler was proven cold when it went quiet and when it came back.
+                        visit = next((v["n"] for v in visits if not v["altered"]
+                                      and all(service.covers(v, seq, ts) and service.cold(ch, v) for seq, ts, ch
+                                              in (timed, (p["seq"], p["ts"], checked[1]["channels"])))), None)
                         silences.append({"after_seq": timed[0], "seq": p["seq"], "from_ts": timed[1],
-                                         "to_ts": p["ts"]})
-                    timed = (p["seq"], p["ts"])
+                                         "to_ts": p["ts"], "visit": visit})
+                    timed = (p["seq"], p["ts"], checked[1]["channels"])
             prev = (r["seq"], r["hash"])
         removed = tip["seq"] - prev[0] if tip and tip["seq"] > prev[0] else 0
         return {"records": len(rows), "intact": not (problems or gaps or removed), "altered": problems,
-                "gaps": gaps, "silences": silences, "newest_removed": removed,
+                "gaps": gaps, "silences": silences, "newest_removed": removed, "visit_log": visit_log,
                 "rated_bar": self.rated(boiler_id), "not_fitted": [k for i, k in enumerate(CHANNELS) if not self.fitted(boiler_id) >> i & 1], "rating_changes": self.rating_changes(boiler_id), "tip": {"seq": prev[0], "hash": prev[1]},
                 "public_key_pem": pem,
                 "key_fingerprint": hashlib.sha256("".join(pem.split()).encode()).hexdigest()[:16] if pem else None}
@@ -361,29 +427,49 @@ class DeviceStore:
         """Covers the whole record, so a past breach stays visible after readings return to normal."""
         audit = self.audit(boiler_id)
         altered = {a["seq"] for a in audit["altered"]}
-        counts = {}
-        pem, rated = self._pem(boiler_id), self._rating_by_seq(boiler_id)
+        counts, excused = {}, {}  # alarms that count, and alarms accounted for by a visit
+        visits = self.visits(boiler_id)[0]
+        in_visit = {v["n"]: {} for v in visits}
+        pem, rated, fitted = self._pem(boiler_id), self._rating_by_seq(boiler_id), self.fitted(boiler_id)
+
+        def add(into, key, a, seq, ts):
+            c = into.setdefault(key, {"code": a["code"], "safety": a["safety"], "records": 0,
+                                      "first_seq": seq, "first_ts": ts})
+            c["records"] += 1
+            c["last_seq"], c["last_ts"] = seq, ts
+
         for r in reversed(self._rows(boiler_id)):
             if r["seq"] in altered:
                 continue
-            p, analysis = self._check(pem, rated(r["seq"]), r, self.fitted(boiler_id))
-            for a in analysis["alarms"]:
-                c = counts.setdefault(a["code"], {"code": a["code"], "safety": a["safety"], "records": 0,
-                                                 "first_seq": r["seq"], "first_ts": p["ts"]})
-                c["records"] += 1
-                c["last_seq"], c["last_ts"] = r["seq"], p["ts"]
+            view = self._view(pem, rated(r["seq"]), r, fitted, visits)
+            for a in view["alarms"]:
+                counted = "service" not in a
+                add(counts if counted else excused, a["code"], a, r["seq"], view["ts"])
+                if view["visit"]:
+                    add(in_visit[view["visit"]], (a["code"], counted), a, r["seq"], view["ts"])
+        listed = [v if v["altered"] else {
+            **v, "state": service.state(v), "late": v["start"] < v["logged_at"] - service.LATE_AFTER_S,
+            "events": [{**e, "counted": counted} for (_, counted), e in in_visit[v["n"]].items()],
+            "silences": sum(s["visit"] == v["n"] for s in audit["silences"])} for v in visits]
+        week_hours = service.busiest_week_hours(visits, time.time())
+        heavy = week_hours > service.HEAVY_HOURS
         newest = self._rows(boiler_id, 1)
         # A box that has gone quiet must not keep reading as fine.
         silent_since = newest[0]["received_at"] if newest and time.time() - newest[0]["received_at"] >= OFFLINE_AFTER_S else None
-        if not audit["records"] and not audit["newest_removed"]:
+        log_ok = audit["visit_log"]["ok"]
+        if not audit["records"] and not audit["newest_removed"] and log_ok:
             status = "NO_DATA"
-        elif counts or not audit["intact"] or audit["silences"]:
+        elif counts or heavy or not audit["intact"] or not log_ok or any(not s["visit"] for s in audit["silences"]):
             status = "NEEDS_INSPECTION"
         elif silent_since:
             status = "NO_DATA_ARRIVING"
+        elif excused or audit["silences"]:
+            status = "SERVICE_EVENTS_TO_REVIEW"
         else:
             status = "NO_EXCEPTIONS_RECORDED"
-        return {"boiler_id": boiler_id, "status": status, "silent_since": silent_since, "exceptions": list(counts.values()), "audit": audit,
+        return {"boiler_id": boiler_id, "status": status, "silent_since": silent_since, "exceptions": list(counts.values()),
+                "service_events": list(excused.values()), "visits": listed[::-1], "audit": audit,
+                "busiest_week_hours": round(week_hours, 1), "heavy_visit_use": heavy,
                 "note": "Monitoring record to support an inspection. Not a statutory certificate."}
 
 
@@ -411,6 +497,14 @@ async def ingest(request: Request):
         raise HTTPException(e.status, e.reason)
 
 
+def log_visit(target: DeviceStore, boiler_id: str, req: service.VisitRequest) -> dict:
+    try:
+        return target.add_visit(boiler_id, req)
+    except ValueError as e:
+        raise HTTPException(422, "the text has characters that cannot be stored"
+                            if isinstance(e, UnicodeError) else str(e))
+
+
 @router.get("")
 def list_devices():
     return {"devices": store().devices()}
@@ -435,6 +529,11 @@ def records(boiler_id: str, limit: int = 50):
 @router.get("/{boiler_id}/summary")
 def summary(boiler_id: str):
     return store().summary(_known(boiler_id))
+
+@router.post("/{boiler_id}/visits")
+def add_visit(boiler_id: str, req: service.VisitRequest):
+    # No login exists, so anyone who can reach the server can log one. See README.
+    return log_visit(store(), _known(boiler_id), req)
 
 
 if __name__ == "__main__":

@@ -13,7 +13,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, HTTPException
 
-from backend.device import CHANNELS, GENESIS, DeviceStore
+from backend.device import CHANNELS, GENESIS, DeviceStore, log_visit
+from backend.visits import VisitRequest
 
 SIM_ID = "SIM-BOILER-01"
 RATED_BAR = 15.0
@@ -25,6 +26,8 @@ SCENARIOS = {
     "overpressure": {"PT_101": 15.6, "TT_101": 203.6, "LT_101": 18.0},
     "wirecut": {"PT_101": None},
     "fake": {"PT_101": 10.0, "TT_101": 212.0},  # pressure signal faked low, steam still hot
+    # shut down, cooled and drained, with the pressure transmitter unplugged
+    "coldwork": {"PT_101": None, "TT_101": 35.0, "TT_102": 35.0, "FT_101": 0.0, "LT_101": 5.0, "AT_102": 20.9},
 }
 
 
@@ -110,6 +113,11 @@ def records(boiler_id: str, limit: int = 50):
 @router.get("/{boiler_id}/summary")
 def summary(boiler_id: str):
     return sim.store.summary(_known(boiler_id))
+
+
+@router.post("/{boiler_id}/visits")
+def add_visit(boiler_id: str, req: VisitRequest):
+    return log_visit(sim.store, _known(boiler_id), req)
 
 
 @router.post("/scenario/{name}")

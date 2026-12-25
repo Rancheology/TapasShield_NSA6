@@ -164,6 +164,12 @@ main.wrap { padding-block: 18px; }
 .events li b, .events li small { display: block; color: var(--ink); }
 .events + p { margin-top: 12px; }
 
+.visit-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 14px; align-items: start; margin-block: 12px; }
+.visit-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 0.85rem; }
+.visit-form input, .visit-form select { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; min-width: 0; }
+.visit-form small { font-weight: 400; color: var(--muted); }
+.visit-form .btn { align-self: end; justify-self: start; margin: 0; }
+
 .banner { background: var(--bad); color: var(--card); border-radius: 6px; padding: 16px 20px; }
 .banner strong { display: block; font-size: 1.5rem; }
 .verdict { border-top: 8px solid var(--c); }

@@ -1,26 +1,30 @@
-import type { Boiler } from '../data';
+import type { Boiler, Source } from '../data';
 import Gauge from '../components/Gauge';
 import Mimic from '../components/Mimic';
 import Trend from '../components/Trend';
 import Loops from '../components/Loops';
 import Performance from '../components/Performance';
-import { alarmAction, alarmTitle, when } from '../words';
+import { VisitForm } from '../components/Visits';
+import { alarmAction, alarmLabel, alarmTitle, when } from '../words';
 
-export default function Owner({ boiler }: { boiler: Boiler }) {
+export default function Owner({ boiler, source }: { boiler: Boiler; source: Source }) {
   const { latest, records, summary } = boiler;
   const rated = summary.audit.rated_bar;
   if (!latest) return <p className="card">Registered, but no readings have arrived from this boiler yet.</p>;
 
   const offline = !latest.online;
-  const stop = latest.alarms.some((a) => a.safety);
+  // Alarms that count come first, safety ones before the rest; those a visit accounts for come last.
+  const alarms = latest.alarms.slice().sort((a, b) => +!!a.service - +!!b.service || +b.safety - +a.safety);
+  const top = alarms[0];
+  const stop = alarms.some((a) => a.safety && !a.service);
   const level = latest.altered ? 'stop' : offline ? 'off' : stop ? 'stop' : latest.alarms.length ? 'check' : 'ok';
   const headline = latest.altered ? 'The latest stored record was changed'
     : offline ? 'No data is arriving from the boiler'
-    : latest.alarms.length ? alarmTitle(latest.alarms.find((a) => a.safety) ?? latest.alarms[0])
+    : top ? alarmLabel(top)
     : 'Boiler readings are normal';
   const action = latest.altered ? 'Its values are hidden. Tell your inspector.'
     : offline ? `Last record ${when(latest.ts)}. Check the box, its power and its network. Watch the gauge directly.`
-    : latest.alarms.length ? alarmAction((latest.alarms.find((a) => a.safety) ?? latest.alarms[0]).code)
+    : top ? (top.service ? 'Logged service work is in progress. Check the gauge before you rely on the boiler.' : alarmAction(top.code))
     : 'Nothing needs your attention right now.';
 
   return (
@@ -39,7 +43,7 @@ export default function Owner({ boiler }: { boiler: Boiler }) {
         <div>
           <h2>{headline}</h2>
           <p>{action}</p>
-          {!offline && latest.alarms.length > 1 && <p>Also: {latest.alarms.slice().sort((a, b) => +b.safety - +a.safety).slice(1).map(alarmTitle).join(' · ')}</p>}
+          {!offline && alarms.length > 1 && <p>Also: {alarms.slice(1).map(alarmLabel).join(' · ')}</p>}
         </div>
       </section>
       {latest.ts > 0 && latest.received_at - latest.ts > 60 && (
@@ -57,17 +61,25 @@ export default function Owner({ boiler }: { boiler: Boiler }) {
         </section>
       </div>
 
+      <VisitForm key={`${source}-${boiler.id}`} boiler={boiler} source={source} />
+
       <Performance records={records} latest={latest} rated={rated} />
       <Loops latest={latest} />
 
         <section className="card">
           <h3>What has happened</h3>
-          {!summary.exceptions.length && !summary.audit.altered.length && <p className="muted">No problems recorded so far.</p>}
+          {!summary.exceptions.length && !summary.service_events.length && !summary.audit.altered.length && <p className="muted">No problems recorded so far.</p>}
           <ul className="events">
             {summary.audit.altered.map((a) => <li key={a.seq} className="bad">Record #{a.seq} was changed after signing</li>)}
             {summary.exceptions.slice().sort((a, b) => b.last_seq - a.last_seq).map((e) => (
               <li key={e.code} className={e.safety ? 'bad' : 'warn'}>
                 <b>{alarmTitle(e)}</b>
+                <small>{e.records} record(s) · last {when(e.last_ts)}</small>
+              </li>
+            ))}
+            {summary.service_events.map((e) => (
+              <li key={`s-${e.code}`} className="warn">
+                <b>{alarmTitle(e)} (during service)</b>
                 <small>{e.records} record(s) · last {when(e.last_ts)}</small>
               </li>
             ))}

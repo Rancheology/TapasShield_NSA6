@@ -16,6 +16,11 @@ export const STATE_TEXT: Record<string, string> = {
   not_fitted: 'Not fitted on this boiler',
 };
 
+export const REASONS: Record<string, string> = {
+  maintenance: 'Planned maintenance', cleaning: 'Cleaning', repair: 'Repair',
+  calibration: 'Sensor check or calibration', hydraulic_test: 'Hydraulic test',
+};
+
 const TEXT: Record<string, [title: string, todo: string]> = {
   OVERPRESSURE: ['Pressure above the rated limit', 'Follow your over-pressure procedure now.'],
   LOW_WATER: ['Water level is low', 'Follow your low-water procedure now.'],
@@ -44,3 +49,4 @@ export const fittedText = (missing: string[]) =>
   (missing.length ? `, missing ${missing.map(tag).join(', ')} (not checked)` : '');
 
 export const exceptionRecords = (s: Summary) => s.exceptions.reduce((n, e) => Math.max(n, e.records), 0);
+export const alarmLabel = (a: Alarm) => alarmTitle(a) + (a.service ? ' (during service)' : '');
