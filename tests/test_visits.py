@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from backend.device import GENESIS, DeviceStore
 from backend.main import app
 from backend.sim import SIM_ID
-from backend.visits import VisitRequest
+from backend.visits import VisitRequest, busiest_week_hours
 from tools.test_sender import build
 
 COLD = {"TT_101": 30.0, "TT_102": 35.0}
@@ -52,7 +52,7 @@ def test_work_inside_a_visit_is_listed_not_counted_and_nothing_is_hidden():
     box = Box()
     box.send(at=0)
     box.visit()
-    box.send(tamper=True, PT_101=None)
+    box.send(tamper=True, PT_101=None, **COLD)
     s = box.summary()
     assert s["status"] == "SERVICE_EVENTS_TO_REVIEW" and not s["exceptions"]
     assert codes(s["service_events"]) == {"ENCLOSURE_TAMPER", "OPEN_LOOP"}
@@ -115,12 +115,51 @@ def test_cold_drain_is_excused_and_only_a_hydraulic_test_excuses_pressure():
 def test_switched_off_inside_a_visit_but_missing_records_always_count():
     box = Box()
     box.visit()
-    box.send(at=10)
-    box.send(at=3000)
+    box.send(at=10, PT_101=0.0, **COLD)
+    box.send(at=3000, PT_101=0.0, **COLD)
     s = box.summary()
     assert s["status"] == "SERVICE_EVENTS_TO_REVIEW" and s["visits"][0]["silences"] == 1
     box.seq += 1  # a record number goes missing
-    box.send(at=3010)
+    box.send(at=3010, PT_101=0.0, **COLD)
+    assert box.summary()["status"] == "NEEDS_INSPECTION"
+
+
+@pytest.mark.parametrize("values", [
+    {"PT_101": None, "LT_101": None},                    # pulled with the boiler hot
+    {"PT_101": None, "TT_101": None, "LT_101": None},
+    {"LT_101": None, "TT_101": 30.0, "TT_102": 35.0},    # cold reading, but 11 bar on the gauge
+    {"PT_101": None, "LT_101": None, "TT_101": 40.0, "TT_102": None},  # flue pulled: not proven cold
+])
+def test_losing_the_safety_sensors_of_a_hot_boiler_counts(values):
+    box = Box()
+    box.visit()
+    box.send(**values)
+    s = box.summary()
+    assert s["status"] == "NEEDS_INSPECTION" and "OPEN_LOOP" in codes(s["exceptions"])
+
+
+@pytest.mark.parametrize("before,after", [({}, {}), ({}, {"PT_101": 0.0, **COLD}), ({"PT_101": 0.0, **COLD}, {})])
+def test_switched_off_while_hot_counts(before, after):
+    box = Box()
+    box.visit()
+    box.send(at=10, **before)
+    box.send(at=3000, **after)
+    assert box.summary()["status"] == "NEEDS_INSPECTION"
+
+
+def test_heavy_visit_use_needs_inspection():
+    box = Box()
+    for days_ago in (3, 2):
+        box.visit(hours=24, start=box.now - days_ago * 86400)
+    box.send(at=0)
+    assert not box.summary()["heavy_visit_use"]  # logged late: that time covered nothing
+    box.store.db.execute("DELETE FROM visits")
+    box.store.db.execute("DELETE FROM visit_tips")
+    day = 86400
+    old = [{"n": n, "after_seq": 0, "altered": False, "start": n * day, "logged_at": 0, "end": n * day + 13 * 3600} for n in (1, 2)]
+    assert busiest_week_hours(old, 10 * day) == 26 and busiest_week_hours(old[:1], 10 * day) == 13
+    real = box.store.visits
+    box.store.visits = lambda b: (old, real(b)[1])
     assert box.summary()["status"] == "NEEDS_INSPECTION"
 
 
@@ -174,8 +213,8 @@ def test_demo_boiler_takes_a_visit_over_the_api():
     assert client.post(url, json={"name": "", "reason": "repair"}).status_code == 422
     assert client.post(url, json={"name": "A. Kumar", "reason": "repair"}).status_code == 200
     assert client.post("/api/sim/OTHER/visits", json={"name": "A. Kumar", "reason": "repair"}).status_code == 404
-    client.post("/api/sim/scenario/wirecut")
+    client.post("/api/sim/scenario/coldwork")
     assert client.get(f"/api/sim/{SIM_ID}/summary").json()["status"] == "SERVICE_EVENTS_TO_REVIEW"
-    client.post("/api/sim/scenario/overpressure")
+    client.post("/api/sim/scenario/wirecut")  # hot boiler
     assert client.get(f"/api/sim/{SIM_ID}/summary").json()["status"] == "NEEDS_INSPECTION"
     client.post("/api/sim/reset")

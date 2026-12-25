@@ -16,7 +16,10 @@ MAX_HOURS = 24
 LATE_AFTER_S = 60      # start this long before it was logged = logged late
 PLAN_S = 7 * 86400     # how far back or ahead a start may be
 COLD_C = 90.0          # our own judgment, not a legal limit: below this the water is not boiling
-SENSOR_WORK = {"ENCLOSURE_TAMPER", "OPEN_LOOP", "OVER_RANGE", "NO_DATA"}
+COLD_BAR = 1.0         # a cold boiler holds no steam pressure (a hydraulic test is the exception)
+SENSOR_FAULTS = {"OPEN_LOOP", "OVER_RANGE", "NO_DATA"}
+SAFETY_LOOPS = {"PT_101", "TT_101", "LT_101"}  # without these, over pressure or low water cannot be seen
+HEAVY_HOURS, HEAVY_DAYS = 24, 7  # more visit time than this in any 7 days needs a look; our own judgment
 
 
 class VisitRequest(BaseModel):
@@ -49,20 +52,31 @@ def covers(visit: dict, seq: int, ts: int) -> bool:
             and max(visit["start"], visit["logged_at"]) <= ts <= visit["end"])
 
 
-def _cold(channels: dict) -> bool:
-    """Proven cold only by a working steam temperature sensor; a hot flue also rules it out."""
-    steam, flue = channels["TT_101"]["value"], channels["TT_102"]["value"]
-    return steam is not None and steam < COLD_C and (flue is None or flue < COLD_C)
+def cold(channels: dict, visit: dict) -> bool:
+    """Proven cold only by working steam and flue temperature sensors; steam pressure also rules it out."""
+    steam, flue, bar = (channels[k]["value"] for k in ("TT_101", "TT_102", "PT_101"))
+    return (steam is not None and steam < COLD_C and (flue < COLD_C if flue is not None else channels["TT_102"]["state"] == "not_fitted")
+            and (bar is None or bar <= COLD_BAR or visit["reason"] == "hydraulic_test"))
 
 
-def excused(code: str, channels: dict, visit: dict) -> bool:
-    if code in SENSOR_WORK:
+def excused(code: str, channel: str | None, channels: dict, visit: dict) -> bool:
+    if code == "ENCLOSURE_TAMPER":
         return True
+    if code in SENSOR_FAULTS:
+        return channel not in SAFETY_LOOPS or cold(channels, visit)
     if code == "LOW_WATER":  # draining for cleaning is normal; low water in a hot boiler never is
-        return _cold(channels)
+        return cold(channels, visit)
     if code in ("OVERPRESSURE", "PRESSURE_TEMPERATURE_MISMATCH"):
-        return visit["reason"] == "hydraulic_test" and _cold(channels)
+        return visit["reason"] == "hydraulic_test" and cold(channels, visit)
     return False  # everything else counts, visit or not
+
+
+def busiest_week_hours(entries: list, now: float) -> float:
+    """Most visit time that has actually passed inside any 7 days. Back-to-back visits add up."""
+    spans = [(max(v["start"], v["logged_at"]), min(v["end"], now)) for v in entries if not v["altered"]]
+    week = HEAVY_DAYS * 86400
+    return max((sum(max(0, min(b, end) - max(a, end - week)) for a, b in spans) for _, end in spans),
+               default=0) / 3600
 
 
 def state(visit: dict, now: float | None = None) -> str:

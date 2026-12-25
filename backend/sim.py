@@ -26,6 +26,8 @@ SCENARIOS = {
     "overpressure": {"PT_101": 15.6, "TT_101": 203.6, "LT_101": 18.0},
     "wirecut": {"PT_101": None},
     "fake": {"PT_101": 10.0, "TT_101": 212.0},  # pressure signal faked low, steam still hot
+    # shut down, cooled and drained, with the pressure transmitter unplugged
+    "coldwork": {"PT_101": None, "TT_101": 35.0, "TT_102": 35.0, "FT_101": 0.0, "LT_101": 5.0, "AT_102": 20.9},
 }
 
 

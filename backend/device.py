@@ -367,7 +367,7 @@ class DeviceStore:
                     "alarms": [{"code": "RECORD_ALTERED", "channel": None, "safety": False}]}
         p, analysis = checked
         visit = next((v for v in visits if not v["altered"] and service.covers(v, row["seq"], p["ts"])), None)
-        alarms = [{**a, "service": visit["n"]} if visit and service.excused(a["code"], analysis["channels"], visit)
+        alarms = [{**a, "service": visit["n"]} if visit and service.excused(a["code"], a["channel"], analysis["channels"], visit)
                   else a for a in analysis["alarms"]]
         return {**view, "altered": False, "prev_hash": p["prev_hash"], "ts": p["ts"], "source": p.get("source", "device"),
                 "channels": analysis["channels"], "alarms": alarms,
@@ -395,7 +395,7 @@ class DeviceStore:
             pem, rated = self._pem(boiler_id), self._rating_by_seq(boiler_id)
         visits, visit_log = self.visits(boiler_id)
         problems, gaps, silences, prev = [], [], [], (0, GENESIS)
-        timed = None  # (seq, ts) of the last record that knew the time
+        timed = None  # (seq, ts, readings) of the last record that knew the time
         for r in rows:
             checked = self._check(pem, rated(r["seq"]), r, self.fitted(boiler_id))
             if checked is None:
@@ -408,12 +408,13 @@ class DeviceStore:
                     gaps.append({"after_seq": prev[0], "seq": p["seq"]})
                 if p["ts"]:
                     if timed and p["ts"] - timed[1] > (p["seq"] - timed[0]) * RECORD_EVERY_S + SILENCE_S:
+                        # Excused only if the boiler was proven cold when it went quiet and when it came back.
                         visit = next((v["n"] for v in visits if not v["altered"]
-                                      and service.covers(v, timed[0], timed[1])
-                                      and service.covers(v, p["seq"], p["ts"])), None)
+                                      and all(service.covers(v, seq, ts) and service.cold(ch, v) for seq, ts, ch
+                                              in (timed, (p["seq"], p["ts"], checked[1]["channels"])))), None)
                         silences.append({"after_seq": timed[0], "seq": p["seq"], "from_ts": timed[1],
                                          "to_ts": p["ts"], "visit": visit})
-                    timed = (p["seq"], p["ts"])
+                    timed = (p["seq"], p["ts"], checked[1]["channels"])
             prev = (r["seq"], r["hash"])
         removed = tip["seq"] - prev[0] if tip and tip["seq"] > prev[0] else 0
         return {"records": len(rows), "intact": not (problems or gaps or removed), "altered": problems,
@@ -450,13 +451,15 @@ class DeviceStore:
             **v, "state": service.state(v), "late": v["start"] < v["logged_at"] - service.LATE_AFTER_S,
             "events": [{**e, "counted": counted} for (_, counted), e in in_visit[v["n"]].items()],
             "silences": sum(s["visit"] == v["n"] for s in audit["silences"])} for v in visits]
+        week_hours = service.busiest_week_hours(visits, time.time())
+        heavy = week_hours > service.HEAVY_HOURS
         newest = self._rows(boiler_id, 1)
         # A box that has gone quiet must not keep reading as fine.
         silent_since = newest[0]["received_at"] if newest and time.time() - newest[0]["received_at"] >= OFFLINE_AFTER_S else None
         log_ok = audit["visit_log"]["ok"]
         if not audit["records"] and not audit["newest_removed"] and log_ok:
             status = "NO_DATA"
-        elif counts or not audit["intact"] or not log_ok or any(not s["visit"] for s in audit["silences"]):
+        elif counts or heavy or not audit["intact"] or not log_ok or any(not s["visit"] for s in audit["silences"]):
             status = "NEEDS_INSPECTION"
         elif silent_since:
             status = "NO_DATA_ARRIVING"
@@ -466,6 +469,7 @@ class DeviceStore:
             status = "NO_EXCEPTIONS_RECORDED"
         return {"boiler_id": boiler_id, "status": status, "silent_since": silent_since, "exceptions": list(counts.values()),
                 "service_events": list(excused.values()), "visits": listed[::-1], "audit": audit,
+                "busiest_week_hours": round(week_hours, 1), "heavy_visit_use": heavy,
                 "note": "Monitoring record to support an inspection. Not a statutory certificate."}
 
 

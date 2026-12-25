@@ -10,6 +10,7 @@ const SCENARIOS = [
   ['overpressure', 'MAWP overpressure'],
   ['wirecut', 'Sensor wire cut'],
   ['fake', 'Sensor spoof'],
+  ['coldwork', 'Cold shutdown work'],
 ];
 
 // Older links: #live meant the real device, #simulator the demo.

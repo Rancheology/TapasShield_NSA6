@@ -35,6 +35,8 @@ export default function Inspector({ boiler, simulated, onTamper }:
       audit.silences.filter((s) => !s.visit).map((s) => `${when(s.from_ts)} to ${when(s.to_ts)}`).join('; ')],
     [audit.visit_log.ok, 'Service visit entries unchanged',
       `Service visit entries changed or removed: ${[...audit.visit_log.altered, ...audit.visit_log.missing].join(', ')}`],
+    [!summary.heavy_visit_use, 'Service visit time is 24 h or less in any 7 days',
+      `Heavy service visit use: ${summary.busiest_week_hours} h within 7 days`],
     [!audit.rating_changes.length, `Rated pressure unchanged at ${audit.rated_bar} bar`,
       audit.rating_changes.map((c) => `Changed ${c.old_bar} → ${c.new_bar} bar on ${when(Math.floor(c.at))}; up to #${c.after_seq} judged at ${c.old_bar} bar`).join('; ')],
   ];
@@ -126,7 +128,7 @@ export default function Inspector({ boiler, simulated, onTamper }:
             <dt>Rated</dt><dd>{audit.rated_bar} bar</dd>
             <dt>Visit log</dt><dd title={audit.visit_log.tip_hash}>{summary.visits.length} · {audit.visit_log.tip_hash.slice(0, 16)}</dd>
           </dl>
-          <p className="muted small">Compare them at your next visit. Whoever runs the server could rewrite its database.</p>
+          <p className="muted small">Compare them at your next visit. Whoever runs the server could rewrite its database, even add a past service visit, so check each visit with the person named.</p>
         </section>
       </div>
 
@@ -237,6 +239,7 @@ export default function Inspector({ boiler, simulated, onTamper }:
             {summary.exceptions.map((e) => <li key={e.code} className="bad">{alarmTitle(e)} ({e.records} records)</li>)}
             {summary.service_events.map((e) => <li key={`s-${e.code}`} className="warn">{alarmTitle(e)} during a service visit ({e.records} records)</li>)}
             {audit.silences.some((s) => s.visit) && <li className="warn">Box sent nothing for part of a service visit</li>}
+            {summary.heavy_visit_use && <li className="bad">Heavy service visit use: {summary.busiest_week_hours} h within 7 days</li>}
             {!audit.visit_log.ok && <li className="bad">The service visit log was changed</li>}
             {!counted && level === 'ok' && <li className="good">No exceptions recorded</li>}
           </ul>

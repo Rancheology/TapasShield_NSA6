@@ -39,7 +39,8 @@ export function VisitForm({ boiler, source }: { boiler: Boiler; source: Source }
       {open && <p className="note warn">Visit open: <b>{REASONS[open.reason!]}</b>, {open.name}, until {when(open.end)}.</p>}
       {!open && next && <p className="note">Visit planned: {REASONS[next.reason!]}, {next.name}, {span(next)}.</p>}
       <p className="muted small">Log planned work <b>before</b> it starts, so your inspector can tell it apart from tampering.
-        Alarms are still recorded. Low water or high pressure in a hot boiler always counts.</p>
+        Alarms are still recorded. In a hot boiler, low water, high pressure and a lost pressure, water level or steam
+        temperature signal always count.</p>
       <form className="visit-form" onSubmit={submit}>
         <label>Person responsible<input name="name" required minLength={2} maxLength={80} autoComplete="name" /></label>
         <label>Reason

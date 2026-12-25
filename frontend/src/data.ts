@@ -17,7 +17,7 @@ export type Exception = {
 };
 export type Summary = {
   boiler_id: string; status: string; silent_since: number | null; exceptions: Exception[]; note: string;
-  service_events: Exception[]; visits: Visit[];
+  service_events: Exception[]; visits: Visit[]; busiest_week_hours: number; heavy_visit_use: boolean;
   audit: {
     records: number; intact: boolean; altered: { seq: number }[]; gaps: { after_seq: number; seq: number }[];
     silences: { seq: number; from_ts: number; to_ts: number; visit: number | null }[];
