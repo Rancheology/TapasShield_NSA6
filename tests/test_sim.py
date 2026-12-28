@@ -28,3 +28,16 @@ def test_demo_boiler_scenarios():
     assert client.get("/api/sim/OTHER/latest").status_code == 404
     client.post("/api/sim/reset")
     assert sim.mode == "normal" and _summary(client)["audit"]["altered"] == []
+
+
+def test_demo_readings_move_but_keep_their_story():
+    from backend.device import analyse
+    from backend.sim import _ma, readings
+
+    expected = {"normal": set(), "overpressure": {"OVERPRESSURE", "LOW_WATER"}, "wirecut": {"OPEN_LOOP"},
+                "fake": {"PRESSURE_TEMPERATURE_MISMATCH", "STEAM_TEMPERATURE_ABOVE_RATING"}}
+    for mode, codes in expected.items():
+        for t in range(0, 3600, 2):
+            ma = {k: 0.0 if v is None else _ma(k, v) for k, v in readings(mode, t).items()}
+            assert {a["code"] for a in analyse({"ma": ma})["alarms"]} == codes, (mode, t)
+    assert len({round(readings("normal", t)["TT_102"]) for t in range(0, 90, 2)}) > 5
