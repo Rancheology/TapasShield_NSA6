@@ -24,7 +24,10 @@ NORMAL = {"PT_101": 12.0, "TT_101": 192.0, "TT_102": 224.0, "FT_101": 3500.0,
           "AT_101": 2100.0, "LT_101": 65.0, "AT_102": 4.2}
 SCENARIOS = {
     "normal": {},
-    "overpressure": {"PT_101": 15.6, "TT_101": 203.6, "LT_101": 18.0},
+    # Steam demand drops and feedwater falls behind, firing unchanged: the flue rises with saturation
+    # temperature (about 11 °C), less steam leaves, and the lower water holds slightly more solids.
+    "overpressure": {"PT_101": 15.6, "TT_101": 203.6, "TT_102": 235.0, "FT_101": 2800.0,
+                     "AT_101": 2250.0, "LT_101": 18.0},
     "wirecut": {"PT_101": None},
     "fake": {"PT_101": 10.0, "TT_101": 212.0},  # pressure signal faked low, steam still hot
     # shut down, cooled and drained, with the pressure transmitter unplugged
